@@ -656,10 +656,20 @@ export const DataProvider = ({ children }) => {
     <DataContext.Provider value={value}>
       {children}
       {notification && (
-        <div className={`fixed top-4 right-4 px-6 py-3 rounded-lg shadow-lg z-50 transition-all ${
-          notification.type === 'success' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'
-        }`}>
-          {notification.message}
+        <div
+          role="status"
+          className={`fixed top-5 right-5 z-50 flex items-center gap-3 pl-3 pr-5 py-3 rounded-2xl shadow-2xl backdrop-blur-xl border animate-fade-up ${
+            notification.type === 'success'
+              ? 'bg-slate-900/90 text-white border-emerald-400/30'
+              : 'bg-slate-900/90 text-white border-rose-400/40'
+          }`}
+        >
+          <span className={`grid place-items-center w-7 h-7 rounded-full text-sm font-bold ${
+            notification.type === 'success' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
+          }`}>
+            {notification.type === 'success' ? '✓' : '!'}
+          </span>
+          <span className="text-sm font-medium max-w-md">{notification.message}</span>
         </div>
       )}
     </DataContext.Provider>

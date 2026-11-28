@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { useData } from '../context/DataContext';
-import { Upload, FileText, Database, AlertCircle, Target } from 'lucide-react';
+import { UploadCloud, FileText, Database, AlertCircle, Target, ShieldCheck, Scale, Repeat, FileBarChart, Sparkles } from 'lucide-react';
 import KPICard from '../components/KPICard';
 import DataTable from '../components/DataTable';
+import { displayFileName } from '../utils/displayName';
 
 const ImportPage = () => {
   const { uploadDataset, metadata, loading, runAnalysis, selectTargetVariable, analysisResults } = useData();
@@ -75,30 +76,87 @@ const ImportPage = () => {
 
   return (
     <div className="p-8">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">Importation & Gestion du Dataset</h1>
-        <p className="text-gray-600">Chargez votre fichier pour commencer l'analyse</p>
-      </div>
+      {!metadata ? (
+        <section className="relative overflow-hidden rounded-[1.75rem] bg-ink text-white mb-8 px-10 py-12">
+          <div className="absolute inset-0 dot-grid opacity-40" />
+          <div className="absolute -top-32 -right-20 w-[28rem] h-[28rem] rounded-full bg-indigo-600/40 blur-3xl" />
+          <div className="absolute -bottom-40 left-1/3 w-[26rem] h-[26rem] rounded-full bg-fuchsia-600/30 blur-3xl" />
+          <div className="relative grid lg:grid-cols-[1.3fr_1fr] gap-10 items-center">
+            <div>
+              <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300 bg-white/5 border border-white/10 rounded-full px-3 py-1.5">
+                <Sparkles className="w-3.5 h-3.5" /> Studio de préparation ML
+              </span>
+              <h1 className="font-display text-4xl xl:text-5xl font-bold leading-[1.05] tracking-tight mt-5">
+                Des données brutes à un dataset{' '}
+                <span className="text-brand-gradient animate-gradient-x" style={{ backgroundSize: '200% 100%' }}>prêt pour le modèle</span>.
+              </h1>
+              <p className="text-slate-300 text-lg mt-4 max-w-xl">
+                Audit, nettoyage, encodage, rééquilibrage SMOTE et validation croisée, sans aucune fuite de données entre train et test.
+              </p>
+              <div className="flex flex-wrap gap-2 mt-7">
+                {[
+                  { icon: ShieldCheck, label: 'Zéro fuite' },
+                  { icon: Scale, label: 'SMOTE' },
+                  { icon: Repeat, label: 'Validation croisée' },
+                  { icon: FileBarChart, label: 'Rapports HTML · Word · Excel' },
+                ].map(({ icon: I, label }) => (
+                  <span key={label} className="inline-flex items-center gap-1.5 text-sm text-slate-200 bg-white/[0.06] border border-white/10 rounded-full px-3 py-1.5">
+                    <I className="w-4 h-4 text-indigo-300" /> {label}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="relative hidden lg:block h-64" aria-hidden="true">
+              <div className="absolute inset-0 m-auto w-56 h-56 rounded-full border border-dashed border-white/15 animate-spin-slow" />
+              <div className="absolute inset-0 m-auto w-36 h-36 rounded-full border border-white/10" />
+              {[
+                ['top-4 left-10', 'CSV', 'from-cyan-400 to-indigo-500', '0s'],
+                ['top-16 right-6', 'X_train', 'from-indigo-500 to-violet-500', '1.2s'],
+                ['bottom-6 left-4', 'SMOTE', 'from-violet-500 to-fuchsia-500', '2.4s'],
+                ['bottom-12 right-14', 'CV k=5', 'from-fuchsia-500 to-rose-500', '3.6s'],
+              ].map(([pos, label, tone, delay]) => (
+                <span
+                  key={label}
+                  className={`absolute ${pos} font-mono text-xs px-3 py-1.5 rounded-lg bg-gradient-to-r ${tone} shadow-lg shadow-black/30 animate-float`}
+                  style={{ animationDelay: delay }}
+                >
+                  {label}
+                </span>
+              ))}
+              <div className="absolute inset-0 m-auto w-20 h-20 rounded-2xl brand-gradient grid place-items-center shadow-[0_0_60px_-10px_rgba(99,102,241,0.9)]">
+                <Database className="w-9 h-9" />
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">Importation & Gestion du Dataset</h1>
+          <p className="text-gray-600">Dataset chargé : explorez l'aperçu puis lancez l'analyse.</p>
+        </div>
+      )}
 
       {/* Upload Section */}
       <div className="mb-8">
         <div
-          className={`border-2 border-dashed rounded-lg p-12 text-center transition-all ${
+          className={`relative overflow-hidden border-2 border-dashed rounded-[1.4rem] ${metadata ? 'p-6' : 'p-12'} text-center transition-all glass ${
             dragActive
-              ? 'border-primary bg-blue-50'
-              : 'border-gray-300 hover:border-gray-400'
+              ? 'border-indigo-500 bg-indigo-50/80 scale-[1.01] shadow-[0_20px_50px_-20px_rgba(99,102,241,0.6)]'
+              : 'border-slate-300 hover:border-indigo-300'
           }`}
           onDragEnter={handleDrag}
           onDragLeave={handleDrag}
           onDragOver={handleDrag}
           onDrop={handleDrop}
         >
-          <Upload className="w-16 h-16 mx-auto mb-4 text-gray-400" />
-          <p className="text-lg font-medium text-gray-700 mb-2">
+          <div className={`mx-auto mb-5 w-20 h-20 rounded-2xl grid place-items-center brand-gradient text-white shadow-[0_18px_40px_-14px_rgba(99,102,241,0.8)] ${dragActive ? 'animate-bounce' : 'animate-float'} ${metadata ? 'hidden' : ''}`}>
+            <UploadCloud className="w-10 h-10" />
+          </div>
+          <p className="font-display text-xl font-semibold text-slate-800 mb-2">
             Glissez-déposez votre fichier ici
           </p>
           <p className="text-gray-500 mb-4">ou</p>
-          <label className="inline-flex items-center px-6 py-3 bg-primary text-white rounded-lg hover:bg-blue-700 cursor-pointer transition-colors">
+          <label className="inline-flex items-center px-6 py-3 bg-primary text-white rounded-lg font-semibold cursor-pointer">
             <FileText className="w-5 h-5 mr-2" />
             Parcourir les fichiers
             <input
@@ -174,8 +232,8 @@ const ImportPage = () => {
       {/* KPI Cards */}
       {metadata && (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
-            <KPICard title="Fichier" value={metadata.file_name} icon={FileText} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4 mb-8">
+            <KPICard title="Fichier" value={displayFileName(metadata.file_name)} icon={FileText} />
             <KPICard title="Format" value={`${metadata.format} (${metadata.encoding})`} icon={Database} />
             <KPICard title="Dimensions" value={`${metadata.rows} × ${metadata.cols}`} />
             <KPICard title="Manquantes" value={`${metadata.total_missing} (${metadata.missing_pct}%)`} icon={AlertCircle} />

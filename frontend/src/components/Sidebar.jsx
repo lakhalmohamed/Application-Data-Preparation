@@ -1,63 +1,108 @@
 import React from 'react';
-import { 
-  Home, BarChart3, Search, Sparkles, Settings, 
-  Cpu, Download, Zap, ArrowLeftRight 
-} from 'lucide-react';
+import { Check, Database } from 'lucide-react';
+import { useData } from '../context/DataContext';
+import Logo from './Logo';
+import { navItems } from './navItems';
+import { displayFileName } from '../utils/displayName';
 
 const Sidebar = ({ currentPage, setCurrentPage }) => {
-  const navItems = [
-    { id: 'import', label: 'Accueil & Import', icon: Home },
-    { id: 'eda', label: 'Analyse Exploratoire', icon: BarChart3 },
-    { id: 'audit', label: 'Audit de Qualité', icon: Search },
-    { id: 'cleaning', label: 'Nettoyage', icon: Sparkles },
-    { id: 'transforms', label: 'Transformations', icon: Settings },
-    { id: 'ml', label: 'Configuration ML', icon: Cpu },
-    { id: 'comparison', label: 'Comparaison Avant/Après', icon: ArrowLeftRight },
-    { id: 'export', label: 'Résultats & Export', icon: Download },
-  ];
+  const { metadata, analysisResults, cleaningHistory, mlResults } = useData();
+
+  const done = {
+    import: !!metadata,
+    eda: !!analysisResults,
+    audit: !!analysisResults,
+    cleaning: (cleaningHistory?.length || 0) > 0,
+    ml: !!mlResults,
+  };
+  const progress = Math.round((Object.values(done).filter(Boolean).length / Object.keys(done).length) * 100);
 
   return (
-    <div className="w-64 bg-sidebar min-h-screen flex flex-col">
-      <div className="p-6 border-b border-sidebar-hover">
+    <aside className="w-72 shrink-0 min-h-screen sticky top-0 h-screen flex flex-col bg-sidebar text-slate-300 relative overflow-hidden">
+      <div className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-indigo-600/30 blur-3xl" />
+      <div className="pointer-events-none absolute bottom-0 -right-24 w-72 h-72 rounded-full bg-fuchsia-600/20 blur-3xl" />
+
+      <div className="relative px-6 pt-6 pb-5">
         <div className="flex items-center gap-3">
-          <Zap className="w-8 h-8 text-primary" />
+          <Logo className="w-11 h-11" />
           <div>
-            <h1 className="text-white font-bold text-lg">AutoDataPrep</h1>
-            <p className="text-gray-400 text-xs">ML Data Prep Studio</p>
+            <h1 className="font-display text-white font-bold text-xl leading-none tracking-tight">
+              AutoData<span className="text-brand-gradient">Prep</span>
+            </h1>
+            <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500 mt-1.5">ML Data Studio</p>
           </div>
         </div>
       </div>
 
-      <nav className="flex-1 p-4">
-        <ul className="space-y-2">
-          {navItems.map((item) => {
+      <div className="relative px-6 pb-4">
+        <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-500 mb-2">
+          <span>Progression du pipeline</span>
+          <span className="text-slate-300 font-semibold">{progress}%</span>
+        </div>
+        <div className="h-1.5 rounded-full bg-white/5 overflow-hidden">
+          <div className="h-full brand-gradient rounded-full transition-all duration-700" style={{ width: `${progress}%` }} />
+        </div>
+      </div>
+
+      <nav className="relative flex-1 px-4 py-2 overflow-y-auto">
+        <ol className="relative">
+          <span className="absolute left-[27px] top-5 bottom-5 w-px bg-gradient-to-b from-cyan-400/40 via-indigo-500/30 to-fuchsia-500/20" />
+          {navItems.map((item, idx) => {
             const Icon = item.icon;
             const isActive = currentPage === item.id;
+            const isDone = done[item.id];
             return (
-              <li key={item.id}>
+              <li key={item.id} className="relative">
                 <button
                   onClick={() => setCurrentPage(item.id)}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all ${
-                    isActive
-                      ? 'bg-sidebar-active text-white'
-                      : 'text-gray-300 hover:bg-sidebar-hover hover:text-white'
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`group w-full flex items-center gap-3 pl-2 pr-3 py-2.5 my-0.5 rounded-xl text-left transition-all ${
+                    isActive ? 'bg-white/[0.07] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]' : 'hover:bg-white/[0.04] hover:text-white'
                   }`}
                 >
-                  <Icon className="w-5 h-5" />
-                  <span className="font-medium">{item.label}</span>
+                  <span
+                    className={`relative z-10 grid place-items-center w-9 h-9 rounded-xl border transition-all ${
+                      isActive
+                        ? 'brand-gradient border-transparent text-white shadow-[0_0_24px_-4px_rgba(99,102,241,0.9)]'
+                        : isDone
+                          ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
+                          : 'bg-sidebar border-white/10 text-slate-400 group-hover:text-white group-hover:border-white/20'
+                    }`}
+                  >
+                    {isDone && !isActive ? <Check className="w-4 h-4" /> : <Icon className="w-[18px] h-[18px]" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span className="text-[10px] font-mono text-slate-500">{String(idx + 1).padStart(2, '0')}</span>
+                      <span className="font-medium text-sm truncate">{item.label}</span>
+                    </span>
+                    <span className={`block text-[11px] truncate ${isActive ? 'text-indigo-200/80' : 'text-slate-500'}`}>{item.hint}</span>
+                  </span>
                 </button>
               </li>
             );
           })}
-        </ul>
+        </ol>
       </nav>
 
-      <div className="p-4 border-t border-sidebar-hover">
-        <p className="text-gray-500 text-xs text-center">
-          © 2024 AutoDataPrep
-        </p>
+      <div className="relative p-4">
+        <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+          <div className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-slate-500 mb-2">
+            <Database className="w-3.5 h-3.5" /> Dataset actif
+          </div>
+          {metadata ? (
+            <>
+              <p className="text-sm font-semibold text-white truncate" title={displayFileName(metadata.file_name)}>{displayFileName(metadata.file_name)}</p>
+              <p className="text-xs text-slate-400 mt-0.5 font-mono">
+                {metadata.rows?.toLocaleString('fr-FR')} × {metadata.cols} · {metadata.memory_formatted}
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-slate-400">Aucun fichier chargé</p>
+          )}
+        </div>
       </div>
-    </div>
+    </aside>
   );
 };
 
