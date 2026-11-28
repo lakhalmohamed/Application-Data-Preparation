@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ChevronRight, Loader2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronRight, Loader2, Sun, Zap } from 'lucide-react';
 import { DataProvider, useData } from './context/DataContext';
 import Sidebar from './components/Sidebar';
 import { navItems } from './components/navItems';
@@ -24,7 +24,7 @@ const pages = {
   comparison: ComparisonPage,
 };
 
-const TopBar = ({ currentPage, setCurrentPage }) => {
+const TopBar = ({ currentPage, setCurrentPage, theme, setTheme }) => {
   const { metadata, loading } = useData();
   const idx = navItems.findIndex((n) => n.id === currentPage);
   const item = navItems[idx];
@@ -41,6 +41,18 @@ const TopBar = ({ currentPage, setCurrentPage }) => {
           <span className="font-semibold text-slate-800 truncate">{item?.label}</span>
         </div>
         <div className="ml-auto flex items-center gap-3">
+          <button
+            onClick={() => setTheme(theme === 'neon' ? 'studio' : 'neon')}
+            title="Changer de thème"
+            className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border transition-all ${
+              theme === 'neon'
+                ? 'border-cyan-400/40 text-cyan-300 bg-cyan-400/10 shadow-[0_0_18px_-4px_rgba(34,211,238,0.8)]'
+                : 'border-slate-200 text-slate-600 bg-white hover:text-indigo-600'
+            }`}
+          >
+            {theme === 'neon' ? <Zap className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+            {theme === 'neon' ? 'Neon' : 'Studio'}
+          </button>
           {loading && (
             <span className="flex items-center gap-2 text-xs font-medium text-indigo-600">
               <Loader2 className="w-4 h-4 animate-spin" /> Traitement…
@@ -74,13 +86,19 @@ const TopBar = ({ currentPage, setCurrentPage }) => {
 function App() {
   const [currentPage, setCurrentPage] = useState('import');
   const Page = pages[currentPage] || ImportPage;
+  const [theme, setTheme] = useState(() => localStorage.getItem('adp-theme') || 'neon');
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('adp-theme', theme);
+  }, [theme]);
 
   return (
     <DataProvider>
       <div className="flex min-h-screen">
         <Sidebar currentPage={currentPage} setCurrentPage={setCurrentPage} />
         <main className="flex-1 min-w-0 overflow-auto">
-          <TopBar currentPage={currentPage} setCurrentPage={setCurrentPage} />
+          <TopBar currentPage={currentPage} setCurrentPage={setCurrentPage} theme={theme} setTheme={setTheme} />
           <div key={currentPage} className="animate-fade-up max-w-[1500px] mx-auto">
             <Page />
           </div>

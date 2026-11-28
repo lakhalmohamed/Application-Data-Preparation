@@ -1,0 +1,221 @@
+/* "Neon" theme: dark cyber-lab look, enabled with <html data-theme="neon">. */
+[data-theme="neon"] {
+  color-scheme: dark;
+  --neon-cyan: #22d3ee;
+  --neon-pink: #f0abfc;
+  --neon-text: #e6f1ff;
+  --neon-muted: #9fb0cf;
+  --neon-dim: #64748b;
+  --neon-line: rgba(125, 211, 252, 0.14);
+  --neon-surface: rgba(10, 14, 30, 0.72);
+}
+
+[data-theme="neon"] body {
+  background-color: #04050d;
+  color: var(--neon-text);
+  background-image:
+    radial-gradient(50rem 30rem at 85% -10%, rgba(217, 70, 239, 0.22), transparent 60%),
+    radial-gradient(45rem 30rem at 15% 0%, rgba(34, 211, 238, 0.16), transparent 60%),
+    linear-gradient(rgba(34, 211, 238, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.05) 1px, transparent 1px);
+  background-size: auto, auto, 44px 44px, 44px 44px;
+}
+
+[data-theme="neon"] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px);
+}
+
+/* Default border colour for elements without an explicit border colour class */
+:where([data-theme="neon"] main *) {
+  border-color: var(--neon-line);
+}
+
+/* Shell */
+[data-theme="neon"] aside {
+  background: #03040b;
+  border-right: 1px solid rgba(34, 211, 238, 0.18);
+  box-shadow: 8px 0 40px -20px rgba(34, 211, 238, 0.45);
+}
+
+[data-theme="neon"] header.glass {
+  background: rgba(4, 6, 16, 0.7);
+  border-color: rgba(34, 211, 238, 0.15);
+}
+
+[data-theme="neon"] main h1.text-3xl {
+  background: linear-gradient(95deg, #67e8f9, #a78bfa 50%, #f0abfc);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 0 18px rgba(34, 211, 238, 0.35));
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+[data-theme="neon"] main h2,
+[data-theme="neon"] main h3 {
+  color: var(--neon-text);
+}
+
+/* Surfaces */
+[data-theme="neon"] main .bg-card {
+  background: var(--neon-surface);
+  border-color: var(--neon-line) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 0 0 1px rgba(34, 211, 238, 0.04), 0 20px 50px -30px rgba(0, 0, 0, 0.9);
+}
+
+[data-theme="neon"] main .bg-card:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(34, 211, 238, 0.25), 0 0 40px -12px rgba(34, 211, 238, 0.35);
+}
+
+[data-theme="neon"] main .bg-white,
+[data-theme="neon"] main .bg-gray-50,
+[data-theme="neon"] main .hover\:bg-white:hover {
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+[data-theme="neon"] main .bg-gray-100,
+[data-theme="neon"] main .hover\:bg-gray-50:hover,
+[data-theme="neon"] main .hover\:bg-gray-200:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+[data-theme="neon"] main .glass {
+  background: rgba(8, 12, 28, 0.6);
+}
+
+[data-theme="neon"] main .border-gray-100,
+[data-theme="neon"] main .border-gray-200,
+[data-theme="neon"] main .border-gray-300,
+[data-theme="neon"] main .border-slate-200,
+[data-theme="neon"] main .border-slate-300,
+[data-theme="neon"] main .divide-gray-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--neon-line);
+}
+
+/* Text */
+[data-theme="neon"] main .text-gray-900,
+[data-theme="neon"] main .text-gray-800,
+[data-theme="neon"] main .text-slate-900,
+[data-theme="neon"] main .text-slate-800 {
+  color: var(--neon-text);
+}
+
+[data-theme="neon"] main .text-gray-700,
+[data-theme="neon"] main .text-gray-600,
+[data-theme="neon"] main .text-slate-600,
+[data-theme="neon"] main .hover\:text-gray-700:hover,
+[data-theme="neon"] main .hover\:text-gray-800:hover {
+  color: var(--neon-muted);
+}
+
+[data-theme="neon"] main .text-gray-500,
+[data-theme="neon"] main .text-gray-400,
+[data-theme="neon"] main .text-slate-500 {
+  color: var(--neon-dim);
+}
+
+/* Tinted callouts: translucent colour wash + light text */
+[data-theme="neon"] main .bg-blue-50, [data-theme="neon"] main .bg-blue-100, [data-theme="neon"] main .bg-indigo-50 { background-color: rgba(56, 189, 248, 0.08); }
+[data-theme="neon"] main .bg-green-50, [data-theme="neon"] main .bg-green-100, [data-theme="neon"] main .bg-emerald-50 { background-color: rgba(52, 211, 153, 0.08); }
+[data-theme="neon"] main .bg-yellow-50, [data-theme="neon"] main .bg-yellow-100, [data-theme="neon"] main .bg-amber-50 { background-color: rgba(250, 204, 21, 0.07); }
+[data-theme="neon"] main .bg-orange-100 { background-color: rgba(251, 146, 60, 0.1); }
+[data-theme="neon"] main .bg-red-50, [data-theme="neon"] main .bg-red-100 { background-color: rgba(248, 113, 113, 0.09); }
+[data-theme="neon"] main .bg-purple-50 { background-color: rgba(217, 70, 239, 0.09); }
+[data-theme="neon"] main .hover\:bg-blue-100:hover { background-color: rgba(56, 189, 248, 0.14); }
+[data-theme="neon"] main .hover\:bg-purple-100:hover { background-color: rgba(217, 70, 239, 0.14); }
+[data-theme="neon"] main .hover\:bg-red-100:hover { background-color: rgba(248, 113, 113, 0.14); }
+
+[data-theme="neon"] main .border-blue-200, [data-theme="neon"] main .border-indigo-100 { border-color: rgba(56, 189, 248, 0.3); }
+[data-theme="neon"] main .border-green-200 { border-color: rgba(52, 211, 153, 0.3); }
+[data-theme="neon"] main .border-yellow-200, [data-theme="neon"] main .border-amber-100 { border-color: rgba(250, 204, 21, 0.28); }
+[data-theme="neon"] main .border-orange-200 { border-color: rgba(251, 146, 60, 0.3); }
+[data-theme="neon"] main .border-red-200 { border-color: rgba(248, 113, 113, 0.3); }
+[data-theme="neon"] main .border-purple-200 { border-color: rgba(217, 70, 239, 0.3); }
+
+[data-theme="neon"] main .text-blue-600, [data-theme="neon"] main .text-blue-700, [data-theme="neon"] main .text-blue-800, [data-theme="neon"] main .text-blue-900,
+[data-theme="neon"] main .text-indigo-600, [data-theme="neon"] main .text-indigo-700, [data-theme="neon"] main .text-indigo-900 { color: #7dd3fc; }
+[data-theme="neon"] main .text-green-500, [data-theme="neon"] main .text-green-600, [data-theme="neon"] main .text-green-700, [data-theme="neon"] main .text-green-800, [data-theme="neon"] main .text-green-900 { color: #6ee7b7; }
+[data-theme="neon"] main .text-yellow-600, [data-theme="neon"] main .text-yellow-700, [data-theme="neon"] main .text-yellow-800,
+[data-theme="neon"] main .text-amber-600, [data-theme="neon"] main .text-amber-700, [data-theme="neon"] main .text-amber-900 { color: #fde68a; }
+[data-theme="neon"] main .text-orange-600, [data-theme="neon"] main .text-orange-700, [data-theme="neon"] main .text-orange-800 { color: #fdba74; }
+[data-theme="neon"] main .text-red-600, [data-theme="neon"] main .text-red-700, [data-theme="neon"] main .text-red-800, [data-theme="neon"] main .text-red-900 { color: #fca5a5; }
+[data-theme="neon"] main .text-purple-700 { color: #f0abfc; }
+
+/* Controls */
+[data-theme="neon"] main select,
+[data-theme="neon"] main input[type="text"],
+[data-theme="neon"] main input[type="number"],
+[data-theme="neon"] main textarea {
+  background-color: #070b18;
+  color: var(--neon-text);
+  border-color: rgba(125, 211, 252, 0.2);
+}
+
+[data-theme="neon"] main option {
+  background: #070b18;
+  color: var(--neon-text);
+}
+
+[data-theme="neon"] select:focus,
+[data-theme="neon"] input:focus,
+[data-theme="neon"] textarea:focus {
+  border-color: var(--neon-cyan) !important;
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.2), 0 0 24px -4px rgba(34, 211, 238, 0.6);
+}
+
+[data-theme="neon"] input[type="range"] {
+  accent-color: var(--neon-cyan);
+}
+
+[data-theme="neon"] main .bg-primary {
+  background-image: linear-gradient(100deg, #06b6d4, #8b5cf6 50%, #d946ef);
+  background-size: 200% 100%;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset, 0 0 28px -6px rgba(34, 211, 238, 0.8);
+  text-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
+}
+
+[data-theme="neon"] main .bg-primary:hover {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12) inset, 0 0 36px -4px rgba(217, 70, 239, 0.85);
+}
+
+[data-theme="neon"] main th,
+[data-theme="neon"] main thead {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  letter-spacing: 0.06em;
+}
+
+[data-theme="neon"] main tbody tr:hover {
+  background-color: rgba(34, 211, 238, 0.05);
+}
+
+/* Plotly charts */
+[data-theme="neon"] .js-plotly-plot .main-svg {
+  background: transparent !important;
+}
+
+[data-theme="neon"] .js-plotly-plot .bglayer .bg {
+  fill: rgba(255, 255, 255, 0.02) !important;
+}
+
+[data-theme="neon"] .js-plotly-plot text {
+  fill: var(--neon-muted) !important;
+}
+
+[data-theme="neon"] .js-plotly-plot .gridlayer path,
+[data-theme="neon"] .js-plotly-plot .zerolinelayer path {
+  stroke: rgba(125, 211, 252, 0.12) !important;
+}
+
+[data-theme="neon"] * {
+  scrollbar-color: rgba(34, 211, 238, 0.35) transparent;
+}
+
+[data-theme="neon"] *::-webkit-scrollbar-thumb {
+  background: rgba(34, 211, 238, 0.35);
+  background-clip: content-box;
+}
