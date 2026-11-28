@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, Loader2, Sun, Zap } from 'lucide-react';
+import { ChevronRight, Loader2, Sun, Zap, Search } from 'lucide-react';
 import { DataProvider, useData } from './context/DataContext';
 import Sidebar from './components/Sidebar';
 import { navItems } from './components/navItems';
@@ -12,6 +12,7 @@ import TransformsPage from './pages/TransformsPage';
 import MLConfigPage from './pages/MLConfigPage';
 import ExportPage from './pages/ExportPage';
 import ComparisonPage from './pages/ComparisonPage';
+import CommandPalette from './components/CommandPalette';
 
 const pages = {
   import: ImportPage,
@@ -24,7 +25,7 @@ const pages = {
   comparison: ComparisonPage,
 };
 
-const TopBar = ({ currentPage, setCurrentPage, theme, setTheme }) => {
+const TopBar = ({ currentPage, setCurrentPage, theme, setTheme, openPalette }) => {
   const { metadata, loading } = useData();
   const idx = navItems.findIndex((n) => n.id === currentPage);
   const item = navItems[idx];
@@ -41,6 +42,15 @@ const TopBar = ({ currentPage, setCurrentPage, theme, setTheme }) => {
           <span className="font-semibold text-slate-800 truncate">{item?.label}</span>
         </div>
         <div className="ml-auto flex items-center gap-3">
+          <button
+            onClick={openPalette}
+            className="hidden sm:flex items-center gap-2 text-xs text-slate-500 pl-3 pr-1.5 py-1.5 rounded-full border border-slate-200 bg-white hover:text-indigo-600 transition-colors"
+            title="Palette de commandes"
+          >
+            <Search className="w-3.5 h-3.5" />
+            Rechercher…
+            <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500">Ctrl K</kbd>
+          </button>
           <button
             onClick={() => setTheme(theme === 'neon' ? 'studio' : 'neon')}
             title="Changer de thème"
@@ -102,17 +112,39 @@ function App() {
     localStorage.setItem('adp-theme', theme);
   }, [theme]);
 
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+      } else if (e.altKey && /^[1-8]$/.test(e.key)) {
+        e.preventDefault();
+        setCurrentPage(navItems[Number(e.key) - 1].id);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   return (
     <DataProvider>
       <div className="flex min-h-screen">
         <Sidebar currentPage={currentPage} setCurrentPage={setCurrentPage} />
         <main className="flex-1 min-w-0 overflow-auto">
-          <TopBar currentPage={currentPage} setCurrentPage={setCurrentPage} theme={theme} setTheme={setTheme} />
+          <TopBar currentPage={currentPage} setCurrentPage={setCurrentPage} theme={theme} setTheme={setTheme} openPalette={() => setPaletteOpen(true)} />
           <div key={currentPage} className="animate-fade-up max-w-[1500px] mx-auto">
             <Page />
           </div>
         </main>
       </div>
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        setCurrentPage={setCurrentPage}
+        theme={theme}
+        setTheme={setTheme}
+      />
     </DataProvider>
   );
 }

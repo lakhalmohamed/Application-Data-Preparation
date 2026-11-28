@@ -253,3 +253,23 @@
   background: rgba(34, 211, 238, 0.35);
   background-clip: content-box;
 }
+
+[data-theme="neon"] .cmdk {
+  background: rgba(8, 12, 28, 0.92);
+  border-color: rgba(34, 211, 238, 0.25);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.08), 0 30px 80px -20px rgba(0, 0, 0, 0.9), 0 0 60px -20px rgba(34, 211, 238, 0.45);
+}
+
+[data-theme="neon"] .cmdk-active {
+  background: rgba(34, 211, 238, 0.08);
+  box-shadow: inset 2px 0 0 #22d3ee;
+}
+
+[data-theme="neon"] .cmdk .border-gray-200 { border-color: var(--neon-line); }
+[data-theme="neon"] .cmdk .text-gray-900,
+[data-theme="neon"] .cmdk input { color: var(--neon-text); }
+[data-theme="neon"] .cmdk .text-gray-500,
+[data-theme="neon"] .cmdk .text-gray-400,
+[data-theme="neon"] .cmdk input::placeholder { color: var(--neon-muted); }
+[data-theme="neon"] .cmdk .bg-gray-100 { background: rgba(255, 255, 255, 0.05); }
+[data-theme="neon"] .cmdk .cmdk-item:not(.cmdk-active):hover { background: rgba(255, 255, 255, 0.03); }

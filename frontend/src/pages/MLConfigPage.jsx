@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useData } from '../context/DataContext';
+import Leaderboard from '../components/Leaderboard';
 import { Cpu, AlertTriangle, Scale, Repeat } from 'lucide-react';
 
 const MLConfigPage = () => {
@@ -339,6 +340,7 @@ const MLConfigPage = () => {
           )}
         </div>
       </div>
+      <Leaderboard />
     </div>
   );
 };

@@ -6,7 +6,7 @@ import { navItems } from './navItems';
 import { displayFileName } from '../utils/displayName';
 
 const Sidebar = ({ currentPage, setCurrentPage }) => {
-  const { metadata, analysisResults, cleaningHistory, mlResults } = useData();
+  const { metadata, analysisResults, cleaningHistory, mlResults, quality } = useData();
 
   const done = {
     import: !!metadata,
@@ -96,6 +96,17 @@ const Sidebar = ({ currentPage, setCurrentPage }) => {
               <p className="text-xs text-slate-400 mt-0.5 font-mono">
                 {metadata.rows?.toLocaleString('fr-FR')} × {metadata.cols} · {metadata.memory_formatted}
               </p>
+              {quality && (
+                <div className="mt-3">
+                  <div className="flex items-center justify-between text-[11px] mb-1">
+                    <span className="uppercase tracking-wider text-slate-500">Qualité</span>
+                    <span className="font-mono font-semibold text-white">{Math.round(quality.score)} · {quality.grade}</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                    <div className="h-full brand-gradient rounded-full" style={{ width: `${quality.score}%`, transition: 'width .8s ease' }} />
+                  </div>
+                </div>
+              )}
             </>
           ) : (
             <p className="text-sm text-slate-400">Aucun fichier chargé</p>

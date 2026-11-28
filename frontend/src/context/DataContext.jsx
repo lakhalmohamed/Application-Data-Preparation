@@ -44,6 +44,8 @@ export const DataProvider = ({ children }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [notification, setNotification] = useState(null);
+  const [quality, setQuality] = useState(null);
+  const [leaderboard, setLeaderboard] = useState(null);
 
   const showNotification = useCallback((message, type = 'success') => {
     setNotification({ message, type });
@@ -442,6 +444,7 @@ export const DataProvider = ({ children }) => {
       }, { params: { session_id: sessionId } });
       
       setMlResults(response.data);
+      setLeaderboard(null);
       showNotification('Pipeline ML créé avec succès');
       return response.data;
     } catch (err) {
@@ -661,6 +664,72 @@ export const DataProvider = ({ children }) => {
     }
   }, [sessionId, showNotification]);
 
+  const fetchQuality = useCallback(async () => {
+    try {
+      const response = await apiClient.get('/api/smart/quality', { params: { session_id: sessionId } });
+      setQuality(response.data);
+      return response.data;
+    } catch (err) {
+      setQuality(null);
+      return null;
+    }
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (metadata) fetchQuality();
+    else setQuality(null);
+  }, [metadata, cleaningHistory, fetchQuality]);
+
+  const planAutoPrep = useCallback(async (options = {}) => {
+    try {
+      const response = await apiClient.post('/api/smart/autoprep/plan', options, { params: { session_id: sessionId } });
+      return response.data;
+    } catch (err) {
+      const errorMsg = await extractErrorMessage(err, "Erreur lors de la planification de l'Auto-Prep");
+      showNotification(errorMsg, 'error');
+      throw err;
+    }
+  }, [sessionId, showNotification]);
+
+  const applyAutoPrep = useCallback(async (options = {}) => {
+    setLoading(true);
+    try {
+      const response = await apiClient.post('/api/smart/autoprep/apply', options, { params: { session_id: sessionId } });
+      const data = response.data;
+      setAnalysisResults(data.analysis_results);
+      setMlResults(null);
+      setLeaderboard(null);
+      setQuality(data.quality_after);
+      await refreshHistoryAndMetadata();
+      showNotification(`Auto-Prep : ${data.applied.length} opération(s) appliquée(s) · qualité ${data.quality_before.score} → ${data.quality_after.score}`);
+      return data;
+    } catch (err) {
+      const errorMsg = await extractErrorMessage(err, "Erreur lors de l'Auto-Prep");
+      setError(errorMsg);
+      showNotification(errorMsg, 'error');
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [sessionId, showNotification, refreshHistoryAndMetadata]);
+
+  const runLeaderboard = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await apiClient.post('/api/smart/leaderboard', null, { params: { session_id: sessionId } });
+      setLeaderboard(response.data);
+      showNotification(`Leaderboard prêt : meilleur modèle ${response.data.best_model || '—'}`);
+      return response.data;
+    } catch (err) {
+      const errorMsg = await extractErrorMessage(err, 'Erreur lors du leaderboard');
+      setError(errorMsg);
+      showNotification(errorMsg, 'error');
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [sessionId, showNotification]);
+
   const value = {
     sessionId,
     metadata,
@@ -695,6 +764,12 @@ export const DataProvider = ({ children }) => {
     exportPipeline,
     generateInferenceScript,
     buildSupervisedPipeline,
+    quality,
+    fetchQuality,
+    planAutoPrep,
+    applyAutoPrep,
+    leaderboard,
+    runLeaderboard,
   };
 
   return (

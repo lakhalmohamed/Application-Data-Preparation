@@ -1,9 +1,11 @@
 import React from 'react';
 import { useData } from '../context/DataContext';
+import QualityScore from '../components/QualityScore';
+import AutoPrepPanel from '../components/AutoPrepPanel';
 import { Search, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
 
 const AuditPage = () => {
-  const { analysisResults } = useData();
+  const { analysisResults, quality } = useData();
 
   if (!analysisResults) {
     return (
@@ -58,6 +60,11 @@ const AuditPage = () => {
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-gray-900 mb-2">Audit de Qualité</h1>
         <p className="text-gray-600">Problèmes détectés et recommandations</p>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
+        <QualityScore quality={quality} />
+        <AutoPrepPanel />
       </div>
 
       <div className="bg-card rounded-lg border border-gray-200 overflow-hidden">
