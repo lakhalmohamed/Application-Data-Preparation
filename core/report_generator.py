@@ -1139,155 +1139,407 @@ class ReportGenerator:
         cleaning_history: List[Dict[str, Any]],
         created_features: List[Dict[str, Any]],
         ml_prep_results: Optional[Dict[str, Any]] = None,
-        filename: str = "rapport_preparation.xlsx"
+        filename: str = "rapport_preparation.xlsx",
+        comparison: Optional[Dict[str, Any]] = None,
+        quality: Optional[Dict[str, Any]] = None,
+        leaderboard: Optional[Dict[str, Any]] = None
     ) -> str:
         """
-        Generates an Excel (.xlsx) report with detailed explanations per feature.
+        Generates a branded Excel workbook: dashboard with KPIs and native charts, then one
+        filterable, conditionally formatted sheet per report section.
         """
         try:
-            import pandas as pd
             from openpyxl import Workbook
             from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-            from openpyxl.utils.dataframe import dataframe_to_rows
+            from openpyxl.utils import get_column_letter
+            from openpyxl.worksheet.table import Table, TableStyleInfo
+            from openpyxl.formatting.rule import DataBarRule, ColorScaleRule, CellIsRule
+            from openpyxl.chart import BarChart, DoughnutChart, Reference
+            from openpyxl.chart.label import DataLabelList
         except ImportError:
             raise ImportError("openpyxl is required for Excel export. Install with: pip install openpyxl")
 
-        wb = Workbook()
         cleaning_history = [_normalize_dict_item(x) for x in (cleaning_history or [])]
         created_features = [_normalize_dict_item(x) for x in (created_features or [])]
-        
-        # Sheet 1: Summary
-        ws_summary = wb.active
-        ws_summary.title = "Résumé"
-        
-        # Header
-        ws_summary['A1'] = "AutoDataPrep - Rapport d'Audit & Préparation des Données"
-        ws_summary['A1'].font = Font(size=16, bold=True)
-        ws_summary['A2'] = f"Dataset : {metadata.get('file_name', 'N/A')}"
-        ws_summary['A3'] = f"Date : {datetime.now().strftime('%d/%m/%Y à %H:%M:%S')}"
-        ws_summary['A4'] = f"Dimensions : {metadata.get('rows', 0)} lignes × {metadata.get('cols', 0)} colonnes"
-        ws_summary['A5'] = f"Mémoire : {metadata.get('memory_formatted', '0 Mo')}"
-        
         summary = analysis_results.get("summary", {})
-        ws_summary['A7'] = "Indicateurs Clés"
-        ws_summary['A7'].font = Font(bold=True)
-        ws_summary['A8'] = "Dimensions"
-        ws_summary['B8'] = f"{metadata.get('rows', 0)} × {metadata.get('cols', 0)}"
-        ws_summary['A9'] = "Cellules Manquantes"
-        ws_summary['B9'] = f"{summary.get('total_missing_cells', 0)} ({metadata.get('missing_pct', 0)}%)"
-        ws_summary['A10'] = "Lignes Dupliquées"
-        ws_summary['B10'] = f"{summary.get('total_duplicates', 0)} ({summary.get('duplicate_pct', 0)}%)"
-        
-        # Sheet 2: Feature Analysis
-        ws_features = wb.create_sheet("Analyse par Feature")
         profiles = analysis_results.get("profiles", {})
-        
-        # Headers
-        headers = ["Variable", "Type Sémantique", "Confiance", "Manquantes", "Distinctes", "Problèmes Détectés", "Recommandations", "Justification"]
-        for col, header in enumerate(headers, 1):
-            cell = ws_features.cell(row=1, column=col, value=header)
-            cell.font = Font(bold=True)
-            cell.fill = PatternFill(start_color="4472C4", end_color="4472C4", fill_type="solid")
-            cell.font = Font(bold=True, color="FFFFFF")
-        
-        # Data
-        row = 2
-        for col, prof in profiles.items():
-            ws_features.cell(row=row, column=1, value=col)
-            ws_features.cell(row=row, column=2, value=prof["detected_type"])
-            ws_features.cell(row=row, column=3, value=prof["confidence"])
-            
-            stats = prof["stats"]
-            ws_features.cell(row=row, column=4, value=f"{stats.get('missing_count', 0)} ({stats.get('missing_pct', 0)}%)")
-            ws_features.cell(row=row, column=5, value=f"{stats.get('unique_count', 0)} ({stats.get('unique_pct', 0)}%)")
-            
-            issues = ", ".join([i["issue"] for i in prof["issues"]]) if prof["issues"] else "Aucun"
-            ws_features.cell(row=row, column=6, value=issues)
-            
-            # Recommendations with justifications
-            if prof["recommendations"]:
-                rec_text = ""
-                for rec in prof["recommendations"]:
-                    rec_text += f"{rec['action']}\nJustification: {rec.get('justification', 'Amélioration qualité')}\n"
-                ws_features.cell(row=row, column=7, value=rec_text)
-            else:
-                ws_features.cell(row=row, column=7, value="Conserver tel quel")
-            
-            # Type detection reason
-            type_explanation = prof.get("meta", {}).get("reason", "Analyse statistique")
-            ws_features.cell(row=row, column=8, value=type_explanation)
-            
-            row += 1
-        
-        # Sheet 3: Cleaning Operations
-        ws_cleaning = wb.create_sheet("Opérations de Nettoyage")
-        headers = ["Horodatage", "Opération", "Colonne", "Stratégie", "Détails", "Justification"]
-        for col, header in enumerate(headers, 1):
-            cell = ws_cleaning.cell(row=1, column=col, value=header)
-            cell.font = Font(bold=True)
-            cell.fill = PatternFill(start_color="4472C4", end_color="4472C4", fill_type="solid")
-            cell.font = Font(bold=True, color="FFFFFF")
-        
-        row = 2
-        for item in cleaning_history:
-            operation = item.get("operation", "")
-            strategy = item.get("strategy", "")
-            
-            # Explanation
-            explanation = ""
-            if "imputation" in operation.lower():
-                explanation = f"Remplacement des valeurs manquantes par {strategy} pour préserver la distribution."
-            elif "outlier" in operation.lower():
-                explanation = f"Traitement des valeurs aberrantes ({strategy}) pour réduire l'impact des points extrêmes."
-            elif "duplicate" in operation.lower():
-                explanation = "Suppression des doublons pour éviter le sur-apprentissage."
-            elif "text" in operation.lower():
-                explanation = "Normalisation du texte pour une meilleure cohérence."
-            
-            ws_cleaning.cell(row=row, column=1, value=item.get("timestamp", ""))
-            ws_cleaning.cell(row=row, column=2, value=operation)
-            ws_cleaning.cell(row=row, column=3, value=item.get("column", ""))
-            ws_cleaning.cell(row=row, column=4, value=strategy)
-            ws_cleaning.cell(row=row, column=5, value=item.get("details", ""))
-            ws_cleaning.cell(row=row, column=6, value=explanation)
-            row += 1
-        
-        if not cleaning_history:
-            ws_cleaning.cell(row=2, column=1, value="Aucune opération de nettoyage exécutée.")
-        
-        # Sheet 4: ML Configuration
-        if ml_prep_results:
-            ws_ml = wb.create_sheet("Configuration ML")
-            ws_ml['A1'] = "Configuration Machine Learning"
-            ws_ml['A1'].font = Font(bold=True, size=14)
-            ws_ml['A3'] = "Mode"
-            ws_ml['B3'] = ml_prep_results.get("mode", "N/A")
-            ws_ml['A4'] = "Tâche détectée"
-            ws_ml['B4'] = ml_prep_results.get("task_type", "N/A")
-            ws_ml['A5'] = "Variable cible"
-            ws_ml['B5'] = ml_prep_results.get("target_col", "N/A")
-            ws_ml['A6'] = "Mise à l'échelle numérique"
-            ws_ml['B6'] = ml_prep_results.get("numeric_scaler", "N/A")
-            ws_ml['A7'] = "Encodage catégoriel"
-            ws_ml['B7'] = ml_prep_results.get("categorical_encoder", "N/A")
-            row = 8
-            for line in self._ml_validation_lines(ml_prep_results):
-                label, _, value = line.partition(" : ")
-                ws_ml[f'A{row}'] = label
-                ws_ml[f'B{row}'] = value
-                row += 1
+        global_issues = analysis_results.get("global_issues", [])
+        file_name = re.sub(r"^session_\d+_[a-z0-9]+_", "", str(metadata.get("file_name", "Dataset")), flags=re.I)
+        now = datetime.now()
 
-            if ml_prep_results.get("leakage_warnings"):
+        DARK, INK, MUTED, BRAND, LINE, ZEBRA = "0B1020", "0F172A", "64748B", "4F46E5", "E2E8F0", "F5F6FB"
+        fill = lambda c: PatternFill("solid", start_color=c, end_color=c)
+        thin = Side(style="thin", color=LINE)
+        box = Border(left=thin, right=thin, top=thin, bottom=thin)
+        wrap = Alignment(wrap_text=True, vertical="top")
+        center = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        SEVERITY = {"Critique": ("B91C1C", "FEE2E2"), "Élevée": ("C2410C", "FFEDD5"), "Moyenne": ("A16207", "FEF9C3"),
+                    "Faible": ("15803D", "DCFCE7"), "Corrigé": ("15803D", "DCFCE7"), "À traiter": ("C2410C", "FFEDD5")}
+        CONFIDENCE = {"Élevée": ("15803D", "DCFCE7"), "Moyenne": ("A16207", "FEF9C3"), "Faible": ("B91C1C", "FEE2E2")}
+
+        wb = Workbook()
+        table_count = [0]
+
+        def setup(ws, tab_color, landscape=True):
+            ws.sheet_properties.tabColor = tab_color
+            ws.sheet_view.showGridLines = False
+            ws.page_setup.orientation = "landscape" if landscape else "portrait"
+            ws.page_setup.fitToWidth = 1
+            ws.page_setup.fitToHeight = 0
+            ws.sheet_properties.pageSetUpPr.fitToPage = True
+            ws.print_options.horizontalCentered = True
+            ws.oddFooter.center.text = f"AutoDataPrep · {file_name} · page &P / &N"
+            ws.oddFooter.center.size = 8
+
+        def banner(ws, title, subtitle, width):
+            last = get_column_letter(width)
+            for r in (1, 2, 3):
+                for c in range(1, width + 1):
+                    ws.cell(r, c).fill = fill(DARK)
+            ws.merge_cells(f"A1:{last}1"); ws.merge_cells(f"A2:{last}2"); ws.merge_cells(f"A3:{last}3")
+            ws["A1"] = "AUTODATAPREP"
+            ws["A1"].font = Font(name="Calibri", size=9, bold=True, color="67E8F9")
+            ws["A2"] = title
+            ws["A2"].font = Font(name="Calibri", size=20, bold=True, color="FFFFFF")
+            ws["A3"] = subtitle
+            ws["A3"].font = Font(name="Calibri", size=10, color="C4B5FD")
+            for r in (1, 2, 3):
+                ws.cell(r, 1).alignment = Alignment(indent=1, vertical="center")
+            ws.row_dimensions[1].height = 20
+            ws.row_dimensions[2].height = 34
+            ws.row_dimensions[3].height = 22
+
+        def section(ws, row, text, width):
+            ws.cell(row, 1, text).font = Font(size=13, bold=True, color=BRAND)
+            for c in range(1, width + 1):
+                ws.cell(row, c).border = Border(bottom=Side(style="medium", color=BRAND))
+            ws.row_dimensions[row].height = 22
+            return row + 2
+
+        def table(ws, top, headers, rows, widths, style="TableStyleMedium2", wrap_cols=(), formats=None):
+            """Writes a real Excel table (filters, banding) and returns (first_data_row, last_row)."""
+            for c, h in enumerate(headers, 1):
+                cell = ws.cell(top, c, h)
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = fill(BRAND)
+                cell.alignment = center
+            for r_idx, row in enumerate(rows, top + 1):
+                for c, v in enumerate(row, 1):
+                    cell = ws.cell(r_idx, c, v)
+                    cell.alignment = wrap if c - 1 in wrap_cols else Alignment(vertical="top")
+                    if formats and c - 1 in formats:
+                        cell.number_format = formats[c - 1]
+            last = top + max(len(rows), 1)
+            if not rows:
+                ws.cell(top + 1, 1, "—")
+            for c, w in enumerate(widths, 1):
+                ws.column_dimensions[get_column_letter(c)].width = max(ws.column_dimensions[get_column_letter(c)].width or 0, w)
+            table_count[0] += 1
+            t = Table(displayName=f"T{table_count[0]}_{re.sub(r'[^A-Za-z0-9]', '', ws.title)[:20]}",
+                      ref=f"A{top}:{get_column_letter(len(headers))}{last}")
+            t.tableStyleInfo = TableStyleInfo(name=style, showRowStripes=True)
+            ws.add_table(t)
+            ws.row_dimensions[top].height = 30
+            return top + 1, last
+
+        def badge_col(ws, col, first, last, mapping):
+            for r in range(first, last + 1):
+                cell = ws.cell(r, col)
+                fg, bg = mapping.get(str(cell.value), (None, None))
+                if bg:
+                    cell.fill = fill(bg)
+                    cell.font = Font(bold=True, color=fg)
+                    cell.alignment = center
+
+        def kv(ws, row, pairs, col=1, key_width=26, val_width=40):
+            for k, v in pairs:
+                a = ws.cell(row, col, k); b = ws.cell(row, col + 1, v)
+                a.font = Font(bold=True, color=MUTED, size=9); a.fill = fill("F1F3F9"); a.border = box
+                b.border = box; b.alignment = Alignment(wrap_text=True, vertical="center")
                 row += 1
-                ws_ml[f'A{row}'] = "⚠️ Avertissements de fuite de données"
-                ws_ml[f'A{row}'].font = Font(bold=True, color="FF0000")
-                row += 1
-                for warning in ml_prep_results["leakage_warnings"]:
-                    ws_ml[f'A{row}'] = f"• {warning['column']}"
-                    ws_ml[f'B{row}'] = warning['reason']
-                    row += 1
-        
-        # Save
+            ws.column_dimensions[get_column_letter(col)].width = max(ws.column_dimensions[get_column_letter(col)].width or 0, key_width)
+            ws.column_dimensions[get_column_letter(col + 1)].width = max(ws.column_dimensions[get_column_letter(col + 1)].width or 0, val_width)
+            return row + 1
+
+        n_rows = metadata.get("rows", summary.get("rows", 0)) or 0
+        n_cols = metadata.get("cols", summary.get("cols", 0)) or 0
+        total_cells = summary.get("total_cells") or (n_rows * n_cols) or 1
+        missing_cells = summary.get("total_missing_cells", 0)
+        completeness = max(0.0, 1 - missing_cells / total_cells)
+        open_issues = sum(1 for i in global_issues if i.get("status", "À traiter") != "Corrigé")
+
+        # ================= Dashboard =================
+        ws = wb.active
+        ws.title = "Tableau de bord"
+        setup(ws, BRAND)
+        W = 12
+        for c in range(1, W + 1):
+            ws.column_dimensions[get_column_letter(c)].width = 13
+        banner(ws, "Rapport d'audit & préparation des données",
+               f"{file_name}  ·  {n_rows} lignes × {n_cols} colonnes  ·  généré le {now.strftime('%d/%m/%Y à %H:%M')}", W)
+
+        tiles = [
+            ("SCORE QUALITÉ", f"{quality['score']:.0f}/100 · {quality['grade']}" if quality else "—", "0E7490", "ECFEFF"),
+            ("COMPLÉTUDE", completeness, BRAND, "EEF2FF"),
+            ("MANQUANTES", missing_cells, "A21CAF", "FDF4FF"),
+            ("DOUBLONS", summary.get("total_duplicates", 0), "C2410C", "FFF7ED"),
+            ("PROBLÈMES OUVERTS", open_issues, "B91C1C", "FEF2F2"),
+            ("OPÉRATIONS", len(cleaning_history), "15803D", "F0FDF4"),
+        ]
+        for i, (label, value, fg, bg) in enumerate(tiles):
+            c0 = 1 + i * 2
+            ws.merge_cells(start_row=5, start_column=c0, end_row=5, end_column=c0 + 1)
+            ws.merge_cells(start_row=6, start_column=c0, end_row=7, end_column=c0 + 1)
+            for r in (5, 6, 7):
+                for c in (c0, c0 + 1):
+                    ws.cell(r, c).fill = fill(bg)
+            lab = ws.cell(5, c0, label); lab.font = Font(size=8, bold=True, color=MUTED); lab.alignment = Alignment(indent=1, vertical="bottom")
+            val = ws.cell(6, c0, value); val.font = Font(size=20, bold=True, color=fg); val.alignment = Alignment(horizontal="left", indent=1, vertical="center")
+            if label == "COMPLÉTUDE":
+                val.number_format = "0.0%"
+            ws.cell(7, c0).border = Border(bottom=Side(style="thick", color=fg))
+            ws.cell(7, c0 + 1).border = Border(bottom=Side(style="thick", color=fg))
+        ws.row_dimensions[5].height = 18
+        ws.row_dimensions[6].height = 22
+        ws.row_dimensions[7].height = 22
+
+        row = section(ws, 9, "Synthèse", W)
+        findings = [f"Complétude de {completeness * 100:.1f} % sur {n_rows} lignes et {n_cols} colonnes."]
+        findings.append(f"{len(global_issues)} problème(s) de qualité détecté(s), {open_issues} encore à traiter." if global_issues else "Aucun problème de qualité détecté.")
+        if comparison:
+            ch = comparison["changes"]
+            findings.append(f"Préparation : {ch.get('missing_resolved', 0)} manquante(s) résolue(s), {ch.get('duplicates_removed', 0)} doublon(s) supprimé(s), {len(ch.get('added_columns', []))} colonne(s) créée(s).")
+        if ml_prep_results:
+            findings.append(f"Pipeline {ml_prep_results.get('task_type', '')} : encodage {ml_prep_results.get('categorical_encoder', '')}, mise à l'échelle {ml_prep_results.get('numeric_scaler', '')}.")
+        if leaderboard and leaderboard.get("best_model"):
+            best = next(r for r in leaderboard["leaderboard"] if r["model"] == leaderboard["best_model"])
+            findings.append(f"Meilleur modèle : {leaderboard['best_model']} ({leaderboard['primary_metric']} = {best['metrics'][leaderboard['primary_metric']]}).")
+        for f in findings:
+            ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=W)
+            cell = ws.cell(row, 1, f"▸  {f}"); cell.alignment = Alignment(indent=1, vertical="center", wrap_text=True)
+            ws.row_dimensions[row].height = 18
+            row += 1
+
+        # Chart data lives in a hidden helper sheet.
+        data = wb.create_sheet("_data")
+        data.sheet_state = "hidden"
+        drow = 1
+
+        def put_series(title, header, rows):
+            nonlocal drow
+            data.cell(drow, 1, title)
+            data.cell(drow + 1, 1, header[0]); data.cell(drow + 1, 2, header[1])
+            if len(header) > 2:
+                data.cell(drow + 1, 3, header[2])
+            for i, r in enumerate(rows):
+                for j, v in enumerate(r):
+                    data.cell(drow + 2 + i, j + 1, v)
+            ref = (drow + 1, drow + 1 + len(rows))
+            drow += len(rows) + 4
+            return ref
+
+        def bar_chart(title, ref, n_series=1, horizontal=False, y_title=None, colors=("6366F1", "22D3EE"), pct=False):
+            ch = BarChart()
+            ch.type = "bar" if horizontal else "col"
+            ch.style = 10
+            ch.title = title
+            ch.legend = None if n_series == 1 else ch.legend
+            if ch.legend is not None:
+                ch.legend.position = "b"
+            ch.add_data(Reference(data, min_col=2, max_col=1 + n_series, min_row=ref[0], max_row=ref[1]), titles_from_data=True)
+            ch.set_categories(Reference(data, min_col=1, min_row=ref[0] + 1, max_row=ref[1]))
+            for s, col in zip(ch.series, colors):
+                s.graphicalProperties.solidFill = col
+                s.graphicalProperties.line.solidFill = col
+            ch.dataLabels = DataLabelList(showVal=True, showSerName=False, showCatName=False, showLegendKey=False, showPercent=False)
+            if pct:
+                ch.dataLabels.numFmt = "0.0"
+            ch.y_axis.majorGridlines = None
+            if y_title:
+                ch.y_axis.title = y_title
+            ch.gapWidth = 60
+            ch.height, ch.width = 7.5, 15.5
+            return ch
+
+        chart_row = row + 1
+        row = section(ws, chart_row, "Visualisations", W)
+        anchors = [f"A{row}", f"G{row}", f"A{row + 16}", f"G{row + 16}"]
+        charts = []
+        miss = sorted(((c, p["stats"].get("missing_pct", 0)) for c, p in profiles.items()), key=lambda x: -x[1])[:10]
+        if miss and any(v for _, v in miss):
+            charts.append(bar_chart("Valeurs manquantes par variable (%)", put_series("missing", ["Variable", "% manquant"], miss), horizontal=True, pct=True))
+        types = (summary.get("type_counts") or {})
+        if types:
+            ref = put_series("types", ["Type", "Colonnes"], list(types.items()))
+            d = DoughnutChart(); d.title = "Types sémantiques"; d.style = 10; d.holeSize = 55
+            d.add_data(Reference(data, min_col=2, min_row=ref[0], max_row=ref[1]), titles_from_data=True)
+            d.set_categories(Reference(data, min_col=1, min_row=ref[0] + 1, max_row=ref[1]))
+            d.dataLabels = DataLabelList(showVal=True, showSerName=False, showCatName=False, showLegendKey=False, showPercent=False)
+            d.legend.position = "r"; d.height, d.width = 7.5, 15.5
+            charts.append(d)
+        if quality:
+            labels = {"completeness": "Complétude", "uniqueness": "Unicité", "validity": "Validité", "consistency": "Cohérence", "usefulness": "Utilité"}
+            charts.append(bar_chart("Score qualité par dimension (/100)", put_series("quality", ["Dimension", "Score"], [(labels[k], v) for k, v in quality["dimensions"].items()]), colors=("22D3EE",)))
+        if comparison:
+            o, c = comparison["original"], comparison["current"]
+            charts.append(bar_chart("Avant / après préparation", put_series("ba", ["Indicateur", "Avant", "Après"], [
+                ("Manquantes", o["total_missing"], c["total_missing"]), ("Doublons", o["duplicate_rows"], c["duplicate_rows"]),
+                ("Colonnes", o["cols"], c["cols"])]), n_series=2, colors=("CBD5E1", "6366F1")))
+        for ch, anchor in zip(charts, anchors):
+            ws.add_chart(ch, anchor)
+        ws.freeze_panes = "A4"
+
+        # ================= Variables =================
+        ws = wb.create_sheet("Variables")
+        setup(ws, "22D3EE")
+        banner(ws, "Identification sémantique des variables", "Type détecté, confiance, statistiques et recommandations par variable", 9)
+        rows = []
+        for col, prof in profiles.items():
+            st = prof["stats"]
+            meta = prof.get("meta") or {}
+            rows.append([
+                col, prof["detected_type"], prof["confidence"], st.get("missing_count", 0), (st.get("missing_pct", 0) or 0) / 100,
+                st.get("unique_count", 0), ", ".join(i["issue"] for i in prof["issues"]) or "Aucun",
+                "\n".join(f"• {r['action']}" for r in prof["recommendations"]) or "Conserver tel quel",
+                "\n".join(r.get("justification", "") for r in prof["recommendations"]) or (meta.get("reason", "") if isinstance(meta, dict) else ""),
+            ])
+        first, last = table(ws, 5, ["Variable", "Type détecté", "Confiance", "Manquantes", "% manquant", "Distinctes", "Problèmes", "Recommandations", "Justification"],
+                            rows, [20, 22, 12, 12, 12, 11, 28, 34, 50], wrap_cols=(1, 6, 7, 8), formats={4: "0.0%", 3: "#,##0", 5: "#,##0"})
+        badge_col(ws, 3, first, last, CONFIDENCE)
+        ws.conditional_formatting.add(f"E{first}:E{last}", DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1, color="D946EF"))
+        ws.freeze_panes = "B6"
+
+        # ================= Quality audit =================
+        ws = wb.create_sheet("Audit qualité")
+        setup(ws, "F97316")
+        banner(ws, "Audit de qualité des données", f"{len(global_issues)} problème(s) détecté(s) · {open_issues} à traiter", 7)
+        first, last = table(ws, 5, ["Variable", "Problème", "Gravité", "Lignes touchées", "% touché", "Action proposée", "Justification", "État"],
+                            [[str(i.get("variable", "")), str(i.get("issue", "")), i.get("severity", "Moyenne"), i.get("affected_count", 0),
+                              (i.get("affected_pct", 0) or 0) / 100, str(i.get("action", "")), str(i.get("justification", "")), i.get("status", "À traiter")]
+                             for i in global_issues],
+                            [20, 28, 12, 14, 11, 30, 55, 12], style="TableStyleMedium7", wrap_cols=(1, 5, 6), formats={4: "0.0%", 3: "#,##0"})
+        if global_issues:
+            badge_col(ws, 3, first, last, SEVERITY)
+            badge_col(ws, 8, first, last, SEVERITY)
+            ws.conditional_formatting.add(f"E{first}:E{last}", DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1, color="F97316"))
+        ws.freeze_panes = "B6"
+
+        # ================= Cleaning =================
+        ws = wb.create_sheet("Nettoyage")
+        setup(ws, "10B981")
+        banner(ws, "Opérations de nettoyage exécutées", f"{len(cleaning_history)} opération(s), dans l'ordre d'exécution", 6)
+        table(ws, 5, ["#", "Horodatage", "Opération", "Colonne(s)", "Stratégie", "Détails"],
+              [[n, it.get("timestamp", ""), it.get("operation", ""), it.get("column", ""), it.get("strategy", ""), it.get("details", "")]
+               for n, it in enumerate(cleaning_history, 1)],
+              [6, 20, 26, 22, 22, 70], style="TableStyleMedium4", wrap_cols=(5,))
+        ws.freeze_panes = "A6"
+
+        # ================= Features =================
+        ws = wb.create_sheet("Features")
+        setup(ws, "A78BFA")
+        banner(ws, "Nouvelles caractéristiques (feature engineering)", f"{len(created_features)} transformation(s)", 4)
+        table(ws, 5, ["Type", "Source", "Colonnes générées", "Justification"],
+              [[f.get("type", ""), f.get("source_column", ""), ", ".join(f.get("created_columns", [])), f.get("justification", "")] for f in created_features],
+              [24, 22, 50, 60], style="TableStyleMedium12", wrap_cols=(2, 3))
+
+        # ================= Before / after =================
+        if comparison:
+            ws = wb.create_sheet("Avant-Après")
+            setup(ws, "D946EF")
+            banner(ws, "Comparaison avant / après préparation", "Impact global puis détail par colonne", 8)
+            o, c = comparison["original"], comparison["current"]
+            kpis = [("Lignes", o["rows"], c["rows"]), ("Colonnes", o["cols"], c["cols"]), ("Valeurs manquantes", o["total_missing"], c["total_missing"]),
+                    ("Lignes dupliquées", o["duplicate_rows"], c["duplicate_rows"]), ("Complétude (%)", o["completeness_pct"], c["completeness_pct"]),
+                    ("Mémoire (Ko)", o["memory_kb"], c["memory_kb"])]
+            first, last = table(ws, 5, ["Indicateur", "Avant", "Après", "Évolution"], [[n, a, b, None] for n, a, b in kpis], [26, 14, 14, 14], style="TableStyleMedium5")
+            for r in range(first, last + 1):
+                ws.cell(r, 4).value = f"=C{r}-B{r}"
+                ws.cell(r, 4).number_format = '+#,##0.##;-#,##0.##;"="'
+            ws.conditional_formatting.add(f"D{first}:D{last}", CellIsRule(operator="lessThan", formula=["0"], font=Font(color="15803D", bold=True)))
+            ws.conditional_formatting.add(f"D{first}:D{last}", CellIsRule(operator="greaterThan", formula=["0"], font=Font(color="4F46E5", bold=True)))
+            top = last + 3
+            top = section(ws, top, "Détail par colonne", 8)
+            status_label = {"conservée": "Inchangée", "ajoutée": "Ajoutée", "supprimée": "Supprimée"}
+            cols = comparison.get("columns", [])
+            first, last = table(ws, top, ["Colonne", "Statut", "Type avant", "Type après", "Manquantes avant", "Manquantes après", "Moyenne avant", "Moyenne après"],
+                                [[col["column"], "Modifiée" if col["status"] == "conservée" and col["changed"] else status_label[col["status"]],
+                                  col["dtype_before"], col["dtype_after"], col["missing_before"], col["missing_after"], col["mean_before"], col["mean_after"]] for col in cols],
+                                [24, 13, 13, 13, 16, 16, 15, 15], style="TableStyleMedium5", formats={6: "#,##0.####", 7: "#,##0.####"})
+            badge_col(ws, 2, first, last, {"Ajoutée": ("15803D", "DCFCE7"), "Supprimée": ("B91C1C", "FEE2E2"), "Modifiée": ("4338CA", "E0E7FF")})
+            ws.freeze_panes = "A6"
+
+        # ================= ML pipeline =================
+        if ml_prep_results:
+            ws = wb.create_sheet("Pipeline ML")
+            setup(ws, "6366F1")
+            banner(ws, "Pipeline Machine Learning", "Configuration sans fuite de données, rééchantillonnage, validation croisée et modèles", 8)
+            mode = ml_prep_results.get("mode", "supervised")
+            pairs = [("Mode", "Supervisé" if mode == "supervised" else "Non supervisé"), ("Tâche", ml_prep_results.get("task_type", "N/A"))]
+            if mode == "supervised":
+                tr, te = self._split_shapes(ml_prep_results)
+                pairs += [("Variable cible", ml_prep_results.get("target_col", "N/A")),
+                          ("Stratégie de split", f"{ml_prep_results.get('split_strategy', 'N/A')} (test {int(ml_prep_results.get('test_size', 0.2) * 100)} %)"),
+                          ("Train", f"{tr[0]} × {tr[1]}"), ("Test", f"{te[0]} × {te[1]}")]
+            pairs += [("Mise à l'échelle", ml_prep_results.get("numeric_scaler", "N/A")), ("Encodage catégoriel", ml_prep_results.get("categorical_encoder", "N/A")),
+                      ("Variables en sortie", len(ml_prep_results.get("feature_names_out") or []))]
+            leak = ml_prep_results.get("leakage_warnings") or []
+            pairs.append(("Fuite de données", "; ".join(f"{l.get('column')} ({l.get('reason')})" for l in leak) if leak else "Aucun risque détecté"))
+            row = kv(ws, 5, pairs)
+
+            res = ml_prep_results.get("resampling_info") or {}
+            if res.get("applied"):
+                row = section(ws, row, "Rééchantillonnage SMOTE (train uniquement)", 8)
+                before, after = res.get("class_counts_before", {}), res.get("class_counts_after", {})
+                first, last = table(ws, row, ["Classe", "Avant SMOTE", "Après SMOTE"], [[f"Classe {k}", before.get(k, 0), v] for k, v in after.items()], [26, 40, 14])
+                ref = put_series("smote", ["Classe", "Avant", "Après"], [(f"Classe {k}", before.get(k, 0), v) for k, v in after.items()])
+                ws.add_chart(bar_chart(f"SMOTE : +{res.get('n_synthetic_samples', 0)} exemples synthétiques", ref, n_series=2, colors=("CBD5E1", "6366F1")), f"E{row - 2}")
+                row = max(last + 3, row + 16)
+
+            cv = ml_prep_results.get("cv_results") or {}
+            if cv.get("metrics"):
+                row = section(ws, row, f"Validation croisée · {cv.get('n_folds')} plis {cv.get('splitter', '')} · {cv.get('model', '')}", 8)
+                n_f = max(len(m.get("folds") or []) for m in cv["metrics"].values())
+                first, last = table(ws, row, ["Métrique", "Moyenne", "Écart-type"] + [f"Pli {i + 1}" for i in range(n_f)],
+                                    [[k, m.get("mean"), m.get("std")] + list(m.get("folds") or []) for k, m in cv["metrics"].items()],
+                                    [26, 40, 14] + [11] * n_f, style="TableStyleMedium9", formats={i: "0.000" for i in range(1, 3 + n_f)})
+                ws.conditional_formatting.add(f"D{first}:{get_column_letter(3 + n_f)}{last}",
+                                              ColorScaleRule(start_type="min", start_color="F1F5F9", end_type="max", end_color="A5B4FC"))
+                row = last + 3
+
+            if leaderboard and leaderboard.get("leaderboard"):
+                pm = leaderboard["primary_metric"]
+                row = section(ws, row, f"Leaderboard de modèles (classement : {pm})", 8)
+                keys = list(next((r["metrics"] for r in leaderboard["leaderboard"] if r["metrics"]), {}).keys())
+                first, last = table(ws, row, ["Rang", "Modèle"] + keys + ["Temps (s)"],
+                                    [[r["rank"], r["model"]] + [r["metrics"].get(k) for k in keys] + [r.get("fit_seconds")] for r in leaderboard["leaderboard"]],
+                                    [8, 40] + [14] * len(keys) + [12], style="TableStyleMedium2", formats={i: "0.000" for i in range(2, 2 + len(keys))})
+                col = 3 + keys.index(pm) if pm in keys else 3
+                ws.conditional_formatting.add(f"{get_column_letter(col)}{first}:{get_column_letter(col)}{last}", DataBarRule(start_type="min", end_type="max", color="22D3EE"))
+                for r in range(first, min(first + 3, last + 1)):
+                    ws.cell(r, 1).fill = fill(("F5C542", "C0C7D4", "D08A4F")[r - first]); ws.cell(r, 1).font = Font(bold=True)
+                fi = leaderboard.get("feature_importance") or []
+                if fi:
+                    ref = put_series("fi", ["Variable", "Importance"], [(f["feature"], f["importance"]) for f in fi[::-1]])
+                    ch = bar_chart(f"Importance des variables · {leaderboard.get('best_model')}", ref, horizontal=True, colors=("D946EF",))
+                    ch.dataLabels.numFmt = "0.000"
+                    ws.add_chart(ch, f"A{last + 3}")
+                    row = last + 20
+                else:
+                    row = last + 3
+
+            models = ml_prep_results.get("recommended_models") or []
+            if models:
+                row = section(ws, row, "Modèles recommandés", 8)
+                table(ws, row, ["Modèle", "Famille", "Mise à l'échelle", "Notes"],
+                      [[m.get("name", ""), m.get("type", ""), "Requise" if m.get("scaling_needed") else "Non requise", m.get("notes", "")] for m in models],
+                      [26, 40, 16, 60], style="TableStyleLight9", wrap_cols=(3,))
+
+        # Dashboard first, hidden data last
+        wb.move_sheet("_data", offset=len(wb.sheetnames))
+        wb.active = 0
+        wb.properties.title = f"Rapport AutoDataPrep · {file_name}"
+        wb.properties.creator = "AutoDataPrep"
+
         report_path = self.output_dir / filename
         wb.save(str(report_path))
         return str(report_path.resolve())

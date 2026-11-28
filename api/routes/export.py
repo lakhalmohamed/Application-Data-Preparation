@@ -274,6 +274,12 @@ async def generate_report(request: GenerateReportRequest, session_id: str):
         if "summary" not in analysis_results:
             analysis_results["summary"] = {}
         
+        quality = None
+        try:
+            from core.smart import quality_score
+            quality = quality_score(session_data["df"])
+        except Exception:
+            quality = None
         comparison = None
         try:
             from core.comparison import dataset_comparison
@@ -311,7 +317,10 @@ async def generate_report(request: GenerateReportRequest, session_id: str):
                 cleaning_history=cleaning_history,
                 created_features=created_features,
                 ml_prep_results=ml_results,
-                filename=request.filename + ".xlsx"
+                filename=request.filename + ".xlsx",
+                comparison=comparison,
+                quality=quality,
+                leaderboard=session_data.get("leaderboard")
             )
             media_type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         else:
