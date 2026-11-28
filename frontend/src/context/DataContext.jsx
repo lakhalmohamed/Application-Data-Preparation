@@ -467,6 +467,26 @@ export const DataProvider = ({ children }) => {
     return response.data;
   }, [sessionId]);
 
+  const fetchEdaOverview = useCallback(async () => {
+    const response = await apiClient.get('/api/analysis/overview', { params: { session_id: sessionId } });
+    return response.data;
+  }, [sessionId]);
+
+  const exploreColumn = useCallback(async (column) => {
+    const response = await apiClient.get(`/api/analysis/explore/${encodeURIComponent(column)}`, { params: { session_id: sessionId } });
+    return response.data;
+  }, [sessionId]);
+
+  const fetchCorrelationMatrix = useCallback(async (method = 'pearson') => {
+    const response = await apiClient.get('/api/analysis/correlation-matrix', { params: { session_id: sessionId, method } });
+    return response.data;
+  }, [sessionId]);
+
+  const fetchBivariate = useCallback(async (x, y) => {
+    const response = await apiClient.post('/api/analysis/bivariate', { x, y }, { params: { session_id: sessionId } });
+    return response.data;
+  }, [sessionId]);
+
   const fetchFeaturesLog = useCallback(async () => {
     const response = await apiClient.get('/api/transforms/log', { params: { session_id: sessionId } });
     return response.data.features_log || [];
@@ -797,6 +817,10 @@ export const DataProvider = ({ children }) => {
     applyTransform,
     previewTransform,
     fetchFeaturesLog,
+    fetchEdaOverview,
+    exploreColumn,
+    fetchCorrelationMatrix,
+    fetchBivariate,
     exportCleanedDataset,
     generateReport,
     previewHtmlReport,

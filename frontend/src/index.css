@@ -255,3 +255,31 @@ main .new-col-head { color: #047857; background: rgba(16, 185, 129, 0.1); }
 main .new-col-cell { color: #065f46; background: rgba(16, 185, 129, 0.05); font-weight: 600; }
 main .lineage::before { content: ''; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 2px; background: linear-gradient(#22d3ee, #6366f1, #d946ef); opacity: .5; }
 main .lineage-dot { background: #fff; box-shadow: 0 0 0 3px #6366f1; }
+
+/* ---------- Analyse exploratoire ---------- */
+main .stat-num .stat-icon { color: #4f46e5; background: rgba(99, 102, 241, 0.12); }
+main .stat-warn .stat-icon { color: #d97706; background: rgba(245, 158, 11, 0.14); }
+main .kind-badge.kind-num, main .var-icon.kind-num { color: #4338ca; background: rgba(99, 102, 241, 0.12); }
+main .kind-badge.kind-cat, main .var-icon.kind-cat { color: #a21caf; background: rgba(217, 70, 239, 0.12); }
+main .kind-badge.kind-date, main .var-icon.kind-date { color: #0e7490; background: rgba(34, 211, 238, 0.15); }
+main .kind-badge.kind-text, main .var-icon.kind-text { color: #b45309; background: rgba(245, 158, 11, 0.14); }
+main .eda-col:hover { background: rgba(99, 102, 241, 0.06); }
+main .eda-col-active { background: rgba(99, 102, 241, 0.1); box-shadow: inset 3px 0 0 #6366f1; }
+main .meter { background: rgba(15, 23, 42, 0.07); }
+main .meter-fill { background: linear-gradient(90deg, #22d3ee, #6366f1, #d946ef); }
+main .meter-fill.meter-neg { background: linear-gradient(90deg, #f43f5e, #f59e0b); }
+main .mini-stat { background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(8px); }
+main .pair-row { background: rgba(255, 255, 255, 0.6); }
+main .pair-row:hover, main .swap-btn:hover { border-color: rgba(99, 102, 241, 0.5); transform: translateY(-1px); box-shadow: 0 10px 24px -18px rgba(79, 70, 229, 0.7); }
+main .swap-btn { color: #6366f1; background: rgba(255, 255, 255, 0.7); transition: all .2s; }
+main .lvl-pill { font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
+main .lvl-high { color: #be123c; background: rgba(244, 63, 94, 0.12); }
+main .lvl-mid { color: #b45309; background: rgba(245, 158, 11, 0.15); }
+main .lvl-low { color: #0e7490; background: rgba(34, 211, 238, 0.14); }
+main .lvl-none { color: #475569; background: rgba(100, 116, 139, 0.12); }
+main .issue-card { border-color: rgba(244, 63, 94, 0.2); background: rgba(244, 63, 94, 0.04); }
+main .reco-card { border-color: rgba(99, 102, 241, 0.22); background: rgba(99, 102, 241, 0.05); }
+main .eda-table th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #64748b; padding: 8px 10px; border-bottom: 1px solid rgba(15, 23, 42, 0.08); white-space: nowrap; }
+main .eda-table td { padding: 8px 10px; border-bottom: 1px solid rgba(15, 23, 42, 0.05); font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #334155; white-space: nowrap; }
+main .eda-table td:first-child { font-family: Inter, sans-serif; }
+main .eda-table tbody tr:hover { background: rgba(99, 102, 241, 0.06); }
