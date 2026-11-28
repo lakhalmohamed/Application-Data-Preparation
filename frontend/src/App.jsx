@@ -86,10 +86,19 @@ const TopBar = ({ currentPage, setCurrentPage, theme, setTheme }) => {
 function App() {
   const [currentPage, setCurrentPage] = useState('import');
   const Page = pages[currentPage] || ImportPage;
-  const [theme, setTheme] = useState(() => localStorage.getItem('adp-theme') || 'neon');
+  const [theme, setThemeState] = useState(() => {
+    const saved = localStorage.getItem('adp-theme') || 'neon';
+    document.documentElement.dataset.theme = saved;
+    return saved;
+  });
+
+  // Set the attribute before re-rendering so theme-aware charts read the new value.
+  const setTheme = (next) => {
+    document.documentElement.dataset.theme = next;
+    setThemeState(next);
+  };
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
     localStorage.setItem('adp-theme', theme);
   }, [theme]);
 

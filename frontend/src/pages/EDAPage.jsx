@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useData } from '../context/DataContext';
+import { plotTheme } from '../utils/plotTheme';
 import Plot from 'react-plotly.js';
 import { BarChart3, Grid } from 'lucide-react';
 
@@ -59,6 +60,7 @@ const EDAPage = () => {
 
   const columns = Object.keys(analysisResults.profiles);
   const profile = columnProfile;
+  const pt = plotTheme();
 
   const generateChartData = () => {
     if (!profile) return null;
@@ -73,13 +75,13 @@ const EDAPage = () => {
           x: stats.top_values ? Object.keys(stats.top_values) : [],
           y: stats.top_values ? Object.values(stats.top_values) : [],
           type: 'bar',
-          marker: { color: '#2563eb' },
+          marker: { color: pt.colors[0], line: { color: pt.colors[1], width: 1 } },
         }],
-        layout: {
+        layout: pt.layout({
           title: `Distribution de ${selectedColumn}`,
           xaxis: { title: selectedColumn },
           yaxis: { title: 'Effectif' },
-        },
+        }),
       };
     }
 
@@ -90,13 +92,13 @@ const EDAPage = () => {
           y: Object.keys(stats.top_values),
           type: 'bar',
           orientation: 'h',
-          marker: { color: '#6366f1' },
+          marker: { color: pt.colors[1], line: { color: pt.colors[2], width: 1 } },
         }],
-        layout: {
+        layout: pt.layout({
           title: `Fréquences de ${selectedColumn}`,
           xaxis: { title: 'Effectif' },
-          yaxis: { title: selectedColumn },
-        },
+          yaxis: { title: selectedColumn, automargin: true },
+        }),
       };
     }
 
@@ -105,11 +107,13 @@ const EDAPage = () => {
         data: [{
           y: [stats.min, stats.q25, stats.median, stats.q75, stats.max],
           type: 'box',
-          marker: { color: '#93c5fd' },
+          marker: { color: pt.colors[0] },
+          line: { color: pt.colors[0] },
+          fillcolor: pt.neon ? 'rgba(34, 211, 238, 0.15)' : 'rgba(99, 102, 241, 0.15)',
         }],
-        layout: {
+        layout: pt.layout({
           title: `Boxplot de ${selectedColumn}`,
-        },
+        }),
       };
     }
 
@@ -126,13 +130,13 @@ const EDAPage = () => {
       </div>
 
       {/* View Mode Toggle */}
-      <div className="mb-6 flex gap-2">
+      <div className="mb-6 inline-flex gap-1 p-1 rounded-xl bg-gray-100 border border-gray-200">
         <button
           onClick={() => setViewMode('column')}
-          className={`px-4 py-2 rounded-lg font-medium ${
+          className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
             viewMode === 'column'
-              ? 'bg-blue-600 text-white'
-              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              ? 'seg-active bg-white text-gray-900 shadow-sm'
+              : 'text-gray-600 hover:text-gray-900'
           }`}
         >
           <BarChart3 className="w-4 h-4 inline mr-2" />
@@ -140,10 +144,10 @@ const EDAPage = () => {
         </button>
         <button
           onClick={() => setViewMode('heatmap')}
-          className={`px-4 py-2 rounded-lg font-medium ${
+          className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
             viewMode === 'heatmap'
-              ? 'bg-blue-600 text-white'
-              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              ? 'seg-active bg-white text-gray-900 shadow-sm'
+              : 'text-gray-600 hover:text-gray-900'
           }`}
         >
           <Grid className="w-4 h-4 inline mr-2" />
@@ -265,20 +269,21 @@ const EDAPage = () => {
                   x: heatmapData.x,
                   y: heatmapData.y,
                   type: 'heatmap',
-                  colorscale: 'RdBu',
-                  reversescale: true,
+                  colorscale: pt.heatmapScale,
+                  zmin: -1,
+                  zmax: 1,
                   colorbar: {
                     title: 'Corrélation'
                   }
                 }
               ]}
-              layout={{
+              layout={pt.layout({
                 title: 'Matrice de Corrélation des Variables Numériques',
-                xaxis: { title: 'Variables' },
-                yaxis: { title: 'Variables' },
-                width: 800,
+                xaxis: { title: 'Variables', automargin: true },
+                yaxis: { title: 'Variables', automargin: true },
+                autosize: true,
                 height: 600
-              }}
+              })}
               style={{ width: '100%', height: '600px' }}
               useResizeHandler
             />
