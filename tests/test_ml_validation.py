@@ -3,6 +3,7 @@ Tests for categorical encoders, SMOTE oversampling and cross-validation in MLPre
 and their exposure through the web API.
 """
 
+import joblib
 import numpy as np
 import pandas as pd
 import pytest
@@ -136,6 +137,11 @@ def test_api_reports_include_smote_and_cv(imbalanced_df, tmp_path, monkeypatch):
                        data={"session_id": sid}).status_code == 200
     assert client.post("/api/ml/supervised", params={"session_id": sid},
                        json={"target_col": "target", "resampling": "smote", "cv_folds": 3}).status_code == 200
+    resp = client.post("/api/export/pipeline", params={"session_id": sid}, json={})
+    assert resp.status_code == 200
+    bundle = joblib.load(io.BytesIO(resp.content))
+    assert bundle["cv_results"]["n_folds"] == 3
+    assert bundle["resampling_info"]["applied"] is True
     for fmt in ["html", "markdown"]:
         resp = client.post("/api/export/report", params={"session_id": sid}, json={"format_type": fmt})
         assert resp.status_code == 200, resp.text
