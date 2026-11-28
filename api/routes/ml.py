@@ -4,7 +4,7 @@ Description: API endpoints for Machine Learning preparation.
 """
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, List
 import numpy as np
 
@@ -39,8 +39,11 @@ class SupervisedMLRequest(BaseModel):
     split_strategy: str = "stratified"  # stratified, random, chronological
     temporal_col: Optional[str] = None
     numeric_scaler: str = "standard"  # standard, minmax, robust, none
-    categorical_encoder: str = "onehot"  # onehot, ordinal, none
+    categorical_encoder: str = "onehot"  # onehot, ordinal, target, frequency, none
     random_state: int = 42
+    resampling: str = "none"  # none, smote (training split only)
+    cv_folds: int = Field(default=5, ge=0, le=20)  # 0 disables cross-validation
+    cv_model: str = "auto"  # auto, logistic_regression, random_forest, ridge
 
 
 class UnsupervisedMLRequest(BaseModel):
@@ -82,7 +85,10 @@ async def build_supervised_pipeline(request: SupervisedMLRequest, session_id: st
             temporal_col=request.temporal_col,
             numeric_scaler=request.numeric_scaler,
             categorical_encoder=request.categorical_encoder,
-            random_state=request.random_state
+            random_state=request.random_state,
+            resampling=request.resampling,
+            cv_folds=request.cv_folds,
+            cv_model=request.cv_model
         )
         
         # Store results in session (convert non-serializable objects)
@@ -98,6 +104,11 @@ async def build_supervised_pipeline(request: SupervisedMLRequest, session_id: st
             "random_state": results["random_state"],
             "numeric_scaler": results["numeric_scaler"],
             "categorical_encoder": results["categorical_encoder"],
+            "resampling": results["resampling"],
+            "resampling_info": convert_numpy_types(results["resampling_info"]),
+            "cv_folds": results["cv_folds"],
+            "cv_model": results["cv_model"],
+            "cv_results": convert_numpy_types(results["cv_results"]),
             # Don't store pipeline and label_encoder in session (non-serializable)
             # They will be reconstructed when needed for export
             "feature_names_in": results["feature_names_in"],
@@ -117,6 +128,9 @@ async def build_supervised_pipeline(request: SupervisedMLRequest, session_id: st
             "feature_names_out": results["feature_names_out"],
             "leakage_warnings": convert_numpy_types(results["leakage_warnings"]),
             "imbalance_info": convert_numpy_types(results["imbalance_info"]),
+            "categorical_encoder": results["categorical_encoder"],
+            "resampling_info": convert_numpy_types(results["resampling_info"]),
+            "cv_results": convert_numpy_types(results["cv_results"]),
             "recommended_models": results["recommended_models"]
         }
     
@@ -194,6 +208,8 @@ async def get_ml_results(session_id: str):
         "test_size": results.get("test_size"),
         "numeric_scaler": results.get("numeric_scaler"),
         "categorical_encoder": results.get("categorical_encoder"),
+        "resampling_info": results.get("resampling_info"),
+        "cv_results": results.get("cv_results"),
         "feature_names_in": results.get("feature_names_in"),
         "feature_names_out": results.get("feature_names_out"),
         "X_train_shape": results.get("X_train_shape"),

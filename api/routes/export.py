@@ -104,7 +104,8 @@ async def export_ml_splits(request: ExportMLSplitsRequest, session_id: str):
                 split_strategy=ml_results["split_strategy"],
                 numeric_scaler=ml_results["numeric_scaler"],
                 categorical_encoder=ml_results["categorical_encoder"],
-                random_state=ml_results["random_state"]
+                random_state=ml_results["random_state"],
+                resampling=ml_results.get("resampling", "none")
             )
         else:
             full_results = preprocessor.build_unsupervised_pipeline(
@@ -181,7 +182,8 @@ async def export_pipeline(request: ExportPipelineRequest, session_id: str):
                 split_strategy=ml_results["split_strategy"],
                 numeric_scaler=ml_results["numeric_scaler"],
                 categorical_encoder=ml_results["categorical_encoder"],
-                random_state=ml_results["random_state"]
+                random_state=ml_results["random_state"],
+                resampling=ml_results.get("resampling", "none")
             )
         else:
             full_results = preprocessor.build_unsupervised_pipeline(

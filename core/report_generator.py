@@ -33,6 +33,34 @@ class ReportGenerator:
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
+    @staticmethod
+    def _split_shapes(ml_prep_results: Dict[str, Any]):
+        """Train/test shapes from fitted results (DataFrames) or API session metadata (shapes)."""
+        if "X_train" in ml_prep_results:
+            return ml_prep_results["X_train"].shape, ml_prep_results["X_test"].shape
+        return ml_prep_results.get("X_train_shape", ("?", "?")), ml_prep_results.get("X_test_shape", ("?", "?"))
+
+    @staticmethod
+    def _ml_validation_lines(ml_prep_results: Dict[str, Any]) -> List[str]:
+        """Human-readable SMOTE / cross-validation summary lines ("Label : value")."""
+        lines = []
+        res = ml_prep_results.get("resampling_info") or {}
+        if res.get("applied"):
+            lines.append(
+                f"Rééchantillonnage SMOTE (train uniquement) : {res.get('class_counts_before')} → "
+                f"{res.get('class_counts_after')} (+{res.get('n_synthetic_samples')} exemples synthétiques)"
+            )
+        elif res.get("method") == "smote":
+            lines.append(f"Rééchantillonnage SMOTE : non appliqué ({res.get('reason', 'N/A')})")
+        cv = ml_prep_results.get("cv_results")
+        if cv:
+            if cv.get("error"):
+                lines.append(f"Validation croisée : échec ({cv['error']})")
+            else:
+                scores = ", ".join(f"{k} = {v['mean']} ± {v['std']}" for k, v in cv.get("metrics", {}).items())
+                lines.append(f"Validation croisée : {cv['n_folds']} plis {cv['splitter']} ({cv['model']}) — {scores}")
+        return lines
+
     def generate_html_report(
         self,
         metadata: Dict[str, Any],
@@ -161,6 +189,7 @@ class ReportGenerator:
             feat_rows_html.append("<tr><td colspan='4'><em>Aucune nouvelle caractéristique créée.</em></td></tr>")
 
         # Build ML Configuration Section
+        ml_extra_lines = self._ml_validation_lines(ml_prep_results) if ml_prep_results else []
         ml_section_html = "<p><em>Aucune pipeline Machine Learning n'a encore été configurée.</em></p>"
         if ml_prep_results:
             mode = ml_prep_results.get("mode", "supervised")
@@ -184,9 +213,8 @@ class ReportGenerator:
 
             shape_info = ""
             if mode == "supervised":
-                X_train = ml_prep_results["X_train"]
-                X_test = ml_prep_results["X_test"]
-                shape_info = f"<p><strong>Dimensions Train :</strong> {X_train.shape[0]} lignes × {X_train.shape[1]} variables | <strong>Test :</strong> {X_test.shape[0]} lignes × {X_test.shape[1]} variables</p>"
+                train_shape, test_shape = self._split_shapes(ml_prep_results)
+                shape_info = f"<p><strong>Dimensions Train :</strong> {train_shape[0]} lignes × {train_shape[1]} variables | <strong>Test :</strong> {test_shape[0]} lignes × {test_shape[1]} variables</p>"
             else:
                 X_prep = ml_prep_results.get("X_prepared")
                 if X_prep is not None:
@@ -199,6 +227,7 @@ class ReportGenerator:
                     <p><strong>Variable Cible :</strong> <code>{html.escape(target)}</code> | <strong>Stratégie de split :</strong> {html.escape(ml_prep_results.get("split_strategy", "N/A"))} (Test: {int(ml_prep_results.get("test_size", 0.2)*100)}%)</p>
                     <p><strong>Mise à l'échelle numérique :</strong> {html.escape(scaler.capitalize())} | <strong>Encodage catégoriel :</strong> {html.escape(encoder.capitalize())}</p>
                     {shape_info}
+                    {"".join(f"<p>{html.escape(line)}</p>" for line in ml_extra_lines)}
                     {leakage_html}
                 </div>
             </div>
@@ -543,8 +572,11 @@ class ReportGenerator:
             md.append(f"- **Cible :** `{ml_prep_results.get('target_col', 'N/A')}`")
             md.append(f"- **Mise à l'échelle numérique :** {ml_prep_results.get('numeric_scaler')}")
             md.append(f"- **Encodage catégoriel :** {ml_prep_results.get('categorical_encoder')}")
+            for line in self._ml_validation_lines(ml_prep_results):
+                md.append(f"- {line}")
             if ml_prep_results.get("mode") == "supervised":
-                md.append(f"- **Taille Train/Test :** {ml_prep_results['X_train'].shape} / {ml_prep_results['X_test'].shape}")
+                train_shape, test_shape = self._split_shapes(ml_prep_results)
+                md.append(f"- **Taille Train/Test :** {tuple(train_shape)} / {tuple(test_shape)}")
         else:
             md.append("*Aucune configuration ML appliquée.*")
         md.append("\n")
@@ -736,6 +768,8 @@ class ReportGenerator:
             doc.add_paragraph(f"Variable cible : {ml_prep_results.get('target_col', 'N/A')}")
             doc.add_paragraph(f"Mise à l'échelle numérique : {ml_prep_results.get('numeric_scaler', 'N/A')}")
             doc.add_paragraph(f"Encodage catégoriel : {ml_prep_results.get('categorical_encoder', 'N/A')}")
+            for line in self._ml_validation_lines(ml_prep_results):
+                doc.add_paragraph(line)
             
             if ml_prep_results.get("leakage_warnings"):
                 doc.add_paragraph("⚠️ Avertissements de fuite de données détectés :")
@@ -887,11 +921,18 @@ class ReportGenerator:
             ws_ml['B6'] = ml_prep_results.get("numeric_scaler", "N/A")
             ws_ml['A7'] = "Encodage catégoriel"
             ws_ml['B7'] = ml_prep_results.get("categorical_encoder", "N/A")
-            
+            row = 8
+            for line in self._ml_validation_lines(ml_prep_results):
+                label, _, value = line.partition(" : ")
+                ws_ml[f'A{row}'] = label
+                ws_ml[f'B{row}'] = value
+                row += 1
+
             if ml_prep_results.get("leakage_warnings"):
-                ws_ml['A9'] = "⚠️ Avertissements de fuite de données"
-                ws_ml['A9'].font = Font(bold=True, color="FF0000")
-                row = 10
+                row += 1
+                ws_ml[f'A{row}'] = "⚠️ Avertissements de fuite de données"
+                ws_ml[f'A{row}'].font = Font(bold=True, color="FF0000")
+                row += 1
                 for warning in ml_prep_results["leakage_warnings"]:
                     ws_ml[f'A{row}'] = f"• {warning['column']}"
                     ws_ml[f'B{row}'] = warning['reason']

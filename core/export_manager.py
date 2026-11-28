@@ -114,7 +114,9 @@ class ExportManager:
             "feature_names_in": ml_prep_results.get("feature_names_in"),
             "feature_names_out": ml_prep_results.get("feature_names_out"),
             "scaler": ml_prep_results.get("numeric_scaler"),
-            "encoder": ml_prep_results.get("categorical_encoder")
+            "encoder": ml_prep_results.get("categorical_encoder"),
+            "resampling_info": ml_prep_results.get("resampling_info"),
+            "cv_results": ml_prep_results.get("cv_results")
         }
         joblib.dump(bundle, path)
         return str(path.resolve())
