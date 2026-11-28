@@ -11,6 +11,13 @@ export const useData = () => {
   return context;
 };
 
+// Prefer the server-provided file name (Content-Disposition) over the client-side guess.
+const filenameFromResponse = (response) => {
+  const header = response.headers?.['content-disposition'] || '';
+  const match = header.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i);
+  return match ? decodeURIComponent(match[1] || match[2]).trim() : null;
+};
+
 const extractErrorMessage = async (err, defaultMsg) => {
   if (err.response?.data) {
     if (err.response.data instanceof Blob) {
@@ -458,14 +465,15 @@ export const DataProvider = ({ children }) => {
         responseType: 'blob'
       });
       
-      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const url = window.URL.createObjectURL(response.data);
       const link = document.createElement('a');
       link.href = url;
       link.setAttribute('download', `${filename}.${formatType === 'excel' ? 'xlsx' : 'csv'}`);
+      link.download = filenameFromResponse(response) || link.download;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
       
       showNotification('Export du dataset nettoyé réussi');
       return response.data;
@@ -490,17 +498,18 @@ export const DataProvider = ({ children }) => {
         responseType: 'blob'
       });
       
-      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const url = window.URL.createObjectURL(response.data);
       const link = document.createElement('a');
       link.href = url;
       const extension = (formatType === 'word' || formatType === 'docx') ? 'docx' : 
                        (formatType === 'excel' || formatType === 'xlsx') ? 'xlsx' : 
                        formatType === 'markdown' ? 'md' : 'html';
       link.setAttribute('download', `${filename}.${extension}`);
+      link.download = filenameFromResponse(response) || link.download;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
       
       showNotification(`Rapport ${formatType.toUpperCase()} généré et téléchargé`);
       return response.data;
@@ -509,6 +518,38 @@ export const DataProvider = ({ children }) => {
       setError(errorMsg);
       showNotification(errorMsg, 'error');
       throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [sessionId, showNotification]);
+
+  const previewHtmlReport = useCallback(async (filename = 'rapport_preparation') => {
+    // Open the tab synchronously so the browser doesn't treat it as a pop-up.
+    const win = window.open('', '_blank');
+    if (win) {
+      win.document.write('<!DOCTYPE html><title>AutoDataPrep</title><body style="margin:0;display:grid;place-items:center;height:100vh;background:#05070f;color:#9fb0cf;font:14px Inter,sans-serif">Génération du rapport…</body>');
+    }
+    setLoading(true);
+    try {
+      const response = await apiClient.post('/api/export/report', {
+        filename,
+        format_type: 'html',
+      }, {
+        params: { session_id: sessionId },
+        responseType: 'text'
+      });
+      if (!win) {
+        throw new Error("Le navigateur a bloqué l'ouverture d'un nouvel onglet. Autorisez les pop-ups pour ce site.");
+      }
+      win.document.open();
+      win.document.write(response.data);
+      win.document.close();
+      showNotification('Rapport HTML ouvert dans un nouvel onglet');
+    } catch (err) {
+      if (win) win.close();
+      const errorMsg = err.response ? await extractErrorMessage(err, 'Erreur lors de la génération du rapport') : err.message;
+      setError(errorMsg);
+      showNotification(errorMsg, 'error');
     } finally {
       setLoading(false);
     }
@@ -526,7 +567,7 @@ export const DataProvider = ({ children }) => {
         responseType: 'blob'
       });
       
-      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const url = window.URL.createObjectURL(response.data);
       const link = document.createElement('a');
       link.href = url;
       if (splitName) {
@@ -536,10 +577,11 @@ export const DataProvider = ({ children }) => {
       } else {
         link.setAttribute('download', `${prefix}_splits.zip`);
       }
+      link.download = filenameFromResponse(response) || link.download;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
       
       showNotification(splitName ? `Split ${splitName} exporté` : 'Splits ML exportés avec succès');
       return response.data;
@@ -563,14 +605,15 @@ export const DataProvider = ({ children }) => {
         responseType: 'blob'
       });
 
-      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const url = window.URL.createObjectURL(response.data);
       const link = document.createElement('a');
       link.href = url;
       link.setAttribute('download', filename);
+      link.download = filenameFromResponse(response) || link.download;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
 
       showNotification('Pipeline joblib exportée avec succès');
       return response.data;
@@ -596,14 +639,15 @@ export const DataProvider = ({ children }) => {
         responseType: 'blob'
       });
 
-      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const url = window.URL.createObjectURL(response.data);
       const link = document.createElement('a');
       link.href = url;
       link.setAttribute('download', outputScriptName);
+      link.download = filenameFromResponse(response) || link.download;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
 
       showNotification("Script d'inférence généré avec succès");
       return response.data;
@@ -646,6 +690,7 @@ export const DataProvider = ({ children }) => {
     extractTextFeatures,
     exportCleanedDataset,
     generateReport,
+    previewHtmlReport,
     exportMLSplits,
     exportPipeline,
     generateInferenceScript,

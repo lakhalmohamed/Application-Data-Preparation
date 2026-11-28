@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useData } from '../context/DataContext';
-import { Download, FileText, Database, Code, CheckCircle, FileSpreadsheet, FileCode } from 'lucide-react';
+import { Download, FileText, Database, Code, CheckCircle, FileSpreadsheet, FileCode, ExternalLink } from 'lucide-react';
 
 const ExportPage = () => {
   const { 
@@ -9,6 +9,7 @@ const ExportPage = () => {
     loading,
     exportCleanedDataset, 
     generateReport, 
+    previewHtmlReport,
     exportMLSplits,
     exportPipeline,
     generateInferenceScript 
@@ -133,6 +134,17 @@ const ExportPage = () => {
           <p className="text-gray-600 text-sm mb-6">
             Rapport complet traçant l'audit de qualité, chaque décision d'imputation et les caractéristiques générées.
           </p>
+          <button
+            onClick={async () => {
+              setActiveAction('report_preview');
+              try { await previewHtmlReport('rapport_audit_preparation'); } finally { setActiveAction(null); }
+            }}
+            disabled={loading}
+            className="w-full mb-3 px-4 py-3 bg-primary text-white rounded-lg flex items-center justify-center gap-2 font-medium transition-colors disabled:opacity-50"
+          >
+            <ExternalLink className="w-5 h-5" />
+            {activeAction === 'report_preview' ? 'Ouverture...' : 'Ouvrir le rapport HTML interactif'}
+          </button>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               onClick={() => handleGenerateReport('html')}

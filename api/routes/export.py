@@ -47,6 +47,29 @@ def get_session_data(session_id: str):
     return session_store[session_id]
 
 
+def rebuild_ml_results(df, ml_results: dict) -> dict:
+    """Refit the stored ML configuration to get DataFrames and the fitted pipeline (not kept in the session)."""
+    from core.ml_preprocessor import MLPreprocessor
+    preprocessor = MLPreprocessor(df)
+    if ml_results["mode"] == "supervised":
+        return preprocessor.build_supervised_pipeline(
+            target_col=ml_results["target_col"],
+            feature_cols=ml_results["feature_names_in"],
+            test_size=ml_results["test_size"],
+            split_strategy=ml_results["split_strategy"],
+            temporal_col=ml_results.get("temporal_col"),
+            numeric_scaler=ml_results["numeric_scaler"],
+            categorical_encoder=ml_results["categorical_encoder"],
+            random_state=ml_results["random_state"],
+            resampling=ml_results.get("resampling", "none")
+        )
+    return preprocessor.build_unsupervised_pipeline(
+        feature_cols=ml_results["feature_names_in"],
+        numeric_scaler=ml_results["numeric_scaler"],
+        categorical_encoder=ml_results["categorical_encoder"]
+    )
+
+
 @router.post("/cleaned")
 async def export_cleaned_dataset(request: ExportCleanedRequest, session_id: str):
     """
@@ -74,6 +97,8 @@ async def export_cleaned_dataset(request: ExportCleanedRequest, session_id: str)
             media_type='application/octet-stream'
         )
     
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Export error: {str(e)}")
 
@@ -89,30 +114,14 @@ async def export_ml_splits(request: ExportMLSplitsRequest, session_id: str):
     if ml_results is None:
         raise HTTPException(status_code=404, detail="No ML results found. Please build a pipeline first.")
     
+    if ml_results["mode"] != "supervised" and request.split_name not in (None, "X_prepared"):
+        raise HTTPException(
+            status_code=400,
+            detail="Pipeline non supervisée : pas de split train/test, exportez le jeu préparé (X_prepared)."
+        )
+
     try:
-        # Reconstruct ML results with actual DataFrames
-        from core.ml_preprocessor import MLPreprocessor
-        df = session_data["df"]
-        preprocessor = MLPreprocessor(df)
-        
-        # Rebuild pipeline to get actual DataFrames
-        if ml_results["mode"] == "supervised":
-            full_results = preprocessor.build_supervised_pipeline(
-                target_col=ml_results["target_col"],
-                feature_cols=ml_results["feature_names_in"],
-                test_size=ml_results["test_size"],
-                split_strategy=ml_results["split_strategy"],
-                numeric_scaler=ml_results["numeric_scaler"],
-                categorical_encoder=ml_results["categorical_encoder"],
-                random_state=ml_results["random_state"],
-                resampling=ml_results.get("resampling", "none")
-            )
-        else:
-            full_results = preprocessor.build_unsupervised_pipeline(
-                feature_cols=ml_results["feature_names_in"],
-                numeric_scaler=ml_results["numeric_scaler"],
-                categorical_encoder=ml_results["categorical_encoder"]
-            )
+        full_results = rebuild_ml_results(session_data["df"], ml_results)
         
         export_manager = ExportManager(output_dir="exports")
         paths = export_manager.export_ml_splits(
@@ -128,7 +137,7 @@ async def export_ml_splits(request: ExportMLSplitsRequest, session_id: str):
                 file_path = Path(paths[request.split_name])
             elif "excel_splits" in paths:
                 file_path = Path(paths["excel_splits"])
-            elif len(paths) == 1:
+            elif len(paths) == 1 and request.split_name:
                 file_path = Path(list(paths.values())[0])
             else:
                 zip_path = Path("exports") / f"{request.prefix}_splits.zip"
@@ -153,6 +162,8 @@ async def export_ml_splits(request: ExportMLSplitsRequest, session_id: str):
             headers={"Content-Disposition": f"attachment; filename={file_path.name}"}
         )
     
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Export splits error: {str(e)}")
 
@@ -169,28 +180,7 @@ async def export_pipeline(request: ExportPipelineRequest, session_id: str):
         raise HTTPException(status_code=404, detail="No ML results found. Please build a pipeline first.")
     
     try:
-        # Reconstruct ML results with actual pipeline
-        from core.ml_preprocessor import MLPreprocessor
-        df = session_data["df"]
-        preprocessor = MLPreprocessor(df)
-        
-        if ml_results["mode"] == "supervised":
-            full_results = preprocessor.build_supervised_pipeline(
-                target_col=ml_results["target_col"],
-                feature_cols=ml_results["feature_names_in"],
-                test_size=ml_results["test_size"],
-                split_strategy=ml_results["split_strategy"],
-                numeric_scaler=ml_results["numeric_scaler"],
-                categorical_encoder=ml_results["categorical_encoder"],
-                random_state=ml_results["random_state"],
-                resampling=ml_results.get("resampling", "none")
-            )
-        else:
-            full_results = preprocessor.build_unsupervised_pipeline(
-                feature_cols=ml_results["feature_names_in"],
-                numeric_scaler=ml_results["numeric_scaler"],
-                categorical_encoder=ml_results["categorical_encoder"]
-            )
+        full_results = rebuild_ml_results(session_data["df"], ml_results)
         
         export_manager = ExportManager(output_dir="exports")
         path = export_manager.export_pipeline_joblib(
@@ -210,6 +200,8 @@ async def export_pipeline(request: ExportPipelineRequest, session_id: str):
             headers={"Content-Disposition": f"attachment; filename={file_path.name}"}
         )
     
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Export pipeline error: {str(e)}")
 
@@ -242,6 +234,8 @@ async def generate_inference_script(
             headers={"Content-Disposition": f"attachment; filename={file_path.name}"}
         )
     
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Generate script error: {str(e)}")
 
@@ -280,6 +274,14 @@ async def generate_report(request: GenerateReportRequest, session_id: str):
         if "summary" not in analysis_results:
             analysis_results["summary"] = {}
         
+        comparison = None
+        try:
+            from core.comparison import dataset_comparison
+            if session_data.get("initial_df") is not None:
+                comparison = dataset_comparison(session_data["initial_df"], session_data["df"])
+        except Exception:
+            comparison = None
+
         if request.format_type == "html":
             path = report_generator.generate_html_report(
                 metadata=metadata,
@@ -287,7 +289,8 @@ async def generate_report(request: GenerateReportRequest, session_id: str):
                 cleaning_history=cleaning_history,
                 created_features=created_features,
                 ml_prep_results=ml_results,
-                filename=request.filename + ".html"
+                filename=request.filename + ".html",
+                comparison=comparison
             )
             media_type = 'text/html'
         elif request.format_type == "word" or request.format_type == "docx":
@@ -297,7 +300,8 @@ async def generate_report(request: GenerateReportRequest, session_id: str):
                 cleaning_history=cleaning_history,
                 created_features=created_features,
                 ml_prep_results=ml_results,
-                filename=request.filename + ".docx"
+                filename=request.filename + ".docx",
+                comparison=comparison
             )
             media_type = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
         elif request.format_type == "excel" or request.format_type == "xlsx":
@@ -333,6 +337,8 @@ async def generate_report(request: GenerateReportRequest, session_id: str):
             headers={"Content-Disposition": f"attachment; filename={file_path.name}"}
         )
     
+    except HTTPException:
+        raise
     except Exception as e:
         import traceback
         error_detail = f"Report generation error: {str(e)}\n{traceback.format_exc()}"

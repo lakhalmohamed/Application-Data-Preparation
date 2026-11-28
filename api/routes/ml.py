@@ -100,6 +100,7 @@ async def build_supervised_pipeline(request: SupervisedMLRequest, session_id: st
             "imbalance_info": convert_numpy_types(results["imbalance_info"]),
             "leakage_warnings": convert_numpy_types(results["leakage_warnings"]),
             "split_strategy": results["split_strategy"],
+            "temporal_col": request.temporal_col,
             "test_size": results["test_size"],
             "random_state": results["random_state"],
             "numeric_scaler": results["numeric_scaler"],

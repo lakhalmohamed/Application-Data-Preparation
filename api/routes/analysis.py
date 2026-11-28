@@ -165,85 +165,20 @@ async def compare_before_after(request: ComparisonRequest, session_id: str):
         df_original, _ = load_dataset(file_path)
     
     try:
+        from core.comparison import dataset_comparison, column_comparison
         if request.column:
-            # Compare specific column
             if request.column not in df_current.columns:
                 raise HTTPException(status_code=400, detail=f"Column '{request.column}' not found")
-            
-            col_original = df_original[request.column]
-            col_current = df_current[request.column]
-            
-            # Calculate statistics
-            original_stats = {
-                "missing_count": int(col_original.isna().sum()),
-                "missing_pct": round(col_original.isna().sum() / len(col_original) * 100, 2),
-                "unique_count": int(col_original.nunique()),
-                "dtype": str(col_original.dtype)
-            }
-            
-            current_stats = {
-                "missing_count": int(col_current.isna().sum()),
-                "missing_pct": round(col_current.isna().sum() / len(col_current) * 100, 2),
-                "unique_count": int(col_current.nunique()),
-                "dtype": str(col_current.dtype)
-            }
-            
-            # Add numeric stats if applicable
-            if pd.api.types.is_numeric_dtype(col_original):
-                original_stats.update({
-                    "mean": round(float(col_original.mean()), 4),
-                    "std": round(float(col_original.std()), 4),
-                    "min": round(float(col_original.min()), 4),
-                    "max": round(float(col_original.max()), 4)
-                })
-                current_stats.update({
-                    "mean": round(float(col_current.mean()), 4),
-                    "std": round(float(col_current.std()), 4),
-                    "min": round(float(col_current.min()), 4),
-                    "max": round(float(col_current.max()), 4)
-                })
-            
-            return {
-                "column": request.column,
-                "original": original_stats,
-                "current": current_stats,
-                "changes": {
-                    "rows_changed": len(df_original) - len(df_current),
-                    "missing_change": current_stats["missing_count"] - original_stats["missing_count"],
-                    "unique_change": current_stats["unique_count"] - original_stats["unique_count"]
-                }
-            }
-        else:
-            # Compare entire dataset
-            original_summary = {
-                "rows": len(df_original),
-                "cols": len(df_original.columns),
-                "total_missing": int(df_original.isna().sum().sum()),
-                "duplicate_rows": int(df_original.duplicated().sum())
-            }
-            
-            current_summary = {
-                "rows": len(df_current),
-                "cols": len(df_current.columns),
-                "total_missing": int(df_current.isna().sum().sum()),
-                "duplicate_rows": int(df_current.duplicated().sum())
-            }
-            
-            # Get cleaning history
-            cleaning_history = session_data.get("cleaning_history", [])
-            
-            return {
-                "original": original_summary,
-                "current": current_summary,
-                "changes": {
-                    "rows_removed": original_summary["rows"] - current_summary["rows"],
-                    "cols_removed": original_summary["cols"] - current_summary["cols"],
-                    "missing_resolved": original_summary["total_missing"] - current_summary["total_missing"],
-                    "duplicates_removed": original_summary["duplicate_rows"] - current_summary["duplicate_rows"]
-                },
-                "operations_applied": len(cleaning_history),
-                "operations": cleaning_history
-            }
-    
+            return column_comparison(df_original, df_current, request.column)
+
+        result = dataset_comparison(df_original, df_current)
+        raw_history = session_data.get("cleaning_history", [])
+        operations = [op.to_dict() if hasattr(op, "to_dict") else op for op in raw_history]
+        result["operations_applied"] = len(operations)
+        result["operations"] = operations
+        return result
+
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Comparison error: {str(e)}")
