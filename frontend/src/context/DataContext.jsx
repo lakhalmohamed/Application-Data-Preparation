@@ -435,6 +435,43 @@ export const DataProvider = ({ children }) => {
     }
   }, [sessionId, refreshHistoryAndMetadata, showNotification]);
 
+  const TRANSFORM_ENDPOINTS = {
+    datetime: '/api/transforms/datetime',
+    interaction: '/api/transforms/numeric-interaction',
+    binning: '/api/transforms/binning',
+    text: '/api/transforms/text-features',
+    date_diff: '/api/transforms/date-diff',
+    math: '/api/transforms/math',
+  };
+
+  const applyTransform = useCallback(async (kind, params) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await apiClient.post(TRANSFORM_ENDPOINTS[kind], params, { params: { session_id: sessionId } });
+      await refreshHistoryAndMetadata();
+      showNotification(response.data.message || 'Transformation appliquée');
+      return response.data;
+    } catch (err) {
+      const errorMsg = await extractErrorMessage(err, 'Erreur de transformation');
+      setError(errorMsg);
+      showNotification(errorMsg, 'error');
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [sessionId, refreshHistoryAndMetadata, showNotification]);
+
+  const previewTransform = useCallback(async (kind, params) => {
+    const response = await apiClient.post('/api/transforms/preview', { kind, params }, { params: { session_id: sessionId } });
+    return response.data;
+  }, [sessionId]);
+
+  const fetchFeaturesLog = useCallback(async () => {
+    const response = await apiClient.get('/api/transforms/log', { params: { session_id: sessionId } });
+    return response.data.features_log || [];
+  }, [sessionId]);
+
   const buildSupervisedPipeline = useCallback(async (params) => {
     setLoading(true);
     setError(null);
@@ -757,6 +794,9 @@ export const DataProvider = ({ children }) => {
     createNumericInteraction,
     binNumericColumn,
     extractTextFeatures,
+    applyTransform,
+    previewTransform,
+    fetchFeaturesLog,
     exportCleanedDataset,
     generateReport,
     previewHtmlReport,

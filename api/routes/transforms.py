@@ -5,7 +5,9 @@ Description: API endpoints for feature engineering and transformations.
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
+import numpy as np
+import pandas as pd
 from api.session import session_store
 from core.data_cleaner import CleaningOperation
 
@@ -48,6 +50,27 @@ class TextFeaturesRequest(BaseModel):
     extract_word_count: bool = True
     vectorize_method: Optional[str] = None  # tfidf, bow, None
     max_features: int = 50
+
+
+class DateDiffRequest(BaseModel):
+    """Request for the duration between two datetime columns."""
+    start_col: str
+    end_col: str
+    unit: str = "days"  # days, hours, minutes
+    output_name: Optional[str] = None
+
+
+class MathTransformRequest(BaseModel):
+    """Request for a mathematical transformation of a numeric column."""
+    column: str
+    method: str = "log1p"
+    output_name: Optional[str] = None
+
+
+class PreviewRequest(BaseModel):
+    """Dry-run of a transformation: kind is datetime, interaction, binning, text, date_diff or math."""
+    kind: str
+    params: Dict[str, Any] = {}
 
 
 def get_session_data(session_id: str):
@@ -260,3 +283,190 @@ async def get_features_log(session_id: str):
     session_data = get_session_data(session_id)
     log = session_data.get("created_features", [])
     return {"features_log": log}
+
+
+@router.post("/date-diff")
+async def compute_date_difference(request: DateDiffRequest, session_id: str):
+    """
+    Create a duration feature between two datetime columns.
+    """
+    session_data = get_session_data(session_id)
+    from core.feature_transformer import FeatureTransformer
+    transformer = FeatureTransformer(session_data["df"])
+
+    try:
+        df, new_col = transformer.compute_date_difference(
+            start_col=request.start_col,
+            end_col=request.end_col,
+            unit=request.unit,
+            output_name=request.output_name
+        )
+        sync_session_after_transform(
+            session_data=session_data,
+            df=df,
+            transformer=transformer,
+            op_type="Durée Temporelle",
+            col=f"{request.start_col} → {request.end_col}",
+            strategy=f"Différence en {request.unit}",
+            details=f"Nouvelle variable créée : '{new_col}'",
+            params={"output_column": new_col, "unit": request.unit}
+        )
+        return {
+            "message": f"Durée '{new_col}' créée",
+            "new_column": new_col,
+            "columns": list(df.columns)
+        }
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Erreur durée temporelle : {str(e)}")
+
+
+@router.post("/math")
+async def math_transform(request: MathTransformRequest, session_id: str):
+    """
+    Apply a mathematical transformation (log, sqrt, z-score...) to a numeric column.
+    """
+    session_data = get_session_data(session_id)
+    from core.feature_transformer import FeatureTransformer
+    transformer = FeatureTransformer(session_data["df"])
+
+    try:
+        df, new_col = transformer.math_transform(
+            column=request.column,
+            method=request.method,
+            output_name=request.output_name
+        )
+        sync_session_after_transform(
+            session_data=session_data,
+            df=df,
+            transformer=transformer,
+            op_type="Transformation Mathématique",
+            col=request.column,
+            strategy=request.method,
+            details=f"Nouvelle variable créée : '{new_col}'",
+            params={"output_column": new_col, "method": request.method}
+        )
+        return {
+            "message": f"Transformation '{request.method}' appliquée dans '{new_col}'",
+            "new_column": new_col,
+            "columns": list(df.columns)
+        }
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Erreur transformation : {str(e)}")
+
+
+def _run_transform(transformer, kind: str, p: Dict[str, Any]):
+    """Runs a transformation on the transformer's copy; returns (df, new_cols, source_cols)."""
+    if kind == "datetime":
+        df, cols = transformer.extract_datetime_features(
+            column=p["column"],
+            extract_year=p.get("extract_year", True),
+            extract_month=p.get("extract_month", True),
+            extract_day=p.get("extract_day", True),
+            extract_dayofweek=p.get("extract_dayofweek", True),
+            extract_hour=p.get("extract_hour", False),
+            extract_is_weekend=p.get("extract_is_weekend", True),
+            extract_quarter=p.get("extract_quarter", True),
+            reference_date=p.get("reference_date") or None
+        )
+        return df, cols, [p["column"]]
+    if kind == "interaction":
+        df, col = transformer.create_numeric_interaction(p["col_a"], p["col_b"], p.get("operation", "ratio"), p.get("output_name") or None)
+        return df, [col], list(dict.fromkeys([p["col_a"], p["col_b"]]))
+    if kind == "binning":
+        df, col = transformer.bin_numeric_column(p["column"], int(p.get("n_bins", 5)), p.get("strategy", "quantile"), p.get("output_name") or None)
+        return df, [col], [p["column"]]
+    if kind == "text":
+        df, cols = transformer.extract_text_features(
+            column=p["column"],
+            extract_char_length=p.get("extract_char_length", True),
+            extract_word_count=p.get("extract_word_count", True),
+            vectorize_method=p.get("vectorize_method") or None,
+            max_features=int(p.get("max_features", 50))
+        )
+        return df, cols, [p["column"]]
+    if kind == "date_diff":
+        df, col = transformer.compute_date_difference(p["start_col"], p["end_col"], p.get("unit", "days"), p.get("output_name") or None)
+        return df, [col], list(dict.fromkeys([p["start_col"], p["end_col"]]))
+    if kind == "math":
+        df, col = transformer.math_transform(p["column"], p.get("method", "log1p"), p.get("output_name") or None)
+        return df, [col], [p["column"]]
+    raise ValueError(f"Type de transformation inconnu : {kind}")
+
+
+def _json_value(v):
+    if v is None or (isinstance(v, float) and not np.isfinite(v)):
+        return None
+    if pd.isna(v) if not isinstance(v, (list, dict)) else False:
+        return None
+    if isinstance(v, (np.integer,)):
+        return int(v)
+    if isinstance(v, (np.floating,)):
+        return None if not np.isfinite(v) else round(float(v), 4)
+    if isinstance(v, float):
+        return round(v, 4)
+    if isinstance(v, (np.bool_, bool)):
+        return bool(v)
+    if isinstance(v, (int, str)):
+        return v
+    return str(v)
+
+
+def _column_profile(s: pd.Series) -> Dict[str, Any]:
+    n = len(s)
+    missing = int(s.isna().sum())
+    profile = {
+        "name": str(s.name),
+        "dtype": str(s.dtype),
+        "missing": missing,
+        "missing_pct": round(missing / n * 100, 2) if n else 0.0,
+        "unique": int(s.nunique(dropna=True)),
+    }
+    if pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s):
+        x = pd.to_numeric(s, errors="coerce").replace([np.inf, -np.inf], np.nan).dropna()
+        profile["kind"] = "numeric"
+        if len(x):
+            profile.update({
+                "min": _json_value(x.min()), "max": _json_value(x.max()),
+                "mean": _json_value(x.mean()), "std": _json_value(x.std()) if len(x) > 1 else 0.0,
+            })
+            if x.nunique() <= 15:
+                vc = x.value_counts().sort_index()
+                profile["discrete"] = [{"value": _json_value(k), "count": int(c)} for k, c in vc.items()]
+            else:
+                counts, edges = np.histogram(x, bins=20)
+                profile["histogram"] = {"counts": counts.tolist(), "edges": [round(float(e), 4) for e in edges]}
+    else:
+        vc = s.astype(str).where(s.notna()).value_counts().head(10)
+        profile["kind"] = "categorical"
+        profile["top_values"] = [{"value": str(k), "count": int(c)} for k, c in vc.items()]
+    return profile
+
+
+@router.post("/preview")
+async def preview_transform(request: PreviewRequest, session_id: str):
+    """
+    Dry-run a transformation on a copy of the dataset: new columns, sample rows and distributions.
+    Nothing is written to the session.
+    """
+    session_data = get_session_data(session_id)
+    from core.feature_transformer import FeatureTransformer
+    transformer = FeatureTransformer(session_data["df"].copy())
+
+    try:
+        df, new_cols, source_cols = _run_transform(transformer, request.kind, request.params)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    existing = set(session_data["df"].columns)
+    shown = [c for c in source_cols if c in df.columns] + new_cols[:8]
+    sample = df[shown].head(8)
+    return {
+        "new_columns": new_cols,
+        "overwrites": [c for c in new_cols if c in existing],
+        "source_columns": source_cols,
+        "sample_columns": shown,
+        "sample": [[_json_value(v) for v in row] for row in sample.itertuples(index=False, name=None)],
+        "profiles": [_column_profile(df[c]) for c in new_cols[:6]],
+        "total_new": len(new_cols),
+        "shape_after": [int(df.shape[0]), int(df.shape[1])],
+    }
