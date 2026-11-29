@@ -104,7 +104,8 @@ async def export_ml_splits(request: ExportMLSplitsRequest, session_id: str):
                 split_strategy=ml_results["split_strategy"],
                 numeric_scaler=ml_results["numeric_scaler"],
                 categorical_encoder=ml_results["categorical_encoder"],
-                random_state=ml_results["random_state"]
+                random_state=ml_results["random_state"],
+                resampling=ml_results.get("resampling", "none")
             )
         else:
             full_results = preprocessor.build_unsupervised_pipeline(
@@ -181,7 +182,8 @@ async def export_pipeline(request: ExportPipelineRequest, session_id: str):
                 split_strategy=ml_results["split_strategy"],
                 numeric_scaler=ml_results["numeric_scaler"],
                 categorical_encoder=ml_results["categorical_encoder"],
-                random_state=ml_results["random_state"]
+                random_state=ml_results["random_state"],
+                resampling=ml_results.get("resampling", "none")
             )
         else:
             full_results = preprocessor.build_unsupervised_pipeline(
@@ -190,6 +192,9 @@ async def export_pipeline(request: ExportPipelineRequest, session_id: str):
                 categorical_encoder=ml_results["categorical_encoder"]
             )
         
+        # CV is not re-run on rebuild; keep the scores computed when the pipeline was built
+        full_results["cv_results"] = ml_results.get("cv_results")
+
         export_manager = ExportManager(output_dir="exports")
         path = export_manager.export_pipeline_joblib(
             ml_prep_results=full_results,

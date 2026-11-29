@@ -8,18 +8,56 @@ Description: Machine Learning preparation engine constructing Scikit-learn Pipel
 from typing import Dict, List, Any, Optional, Tuple, Union
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import train_test_split
+from sklearn.base import BaseEstimator, TransformerMixin, clone
+from sklearn.model_selection import (
+    train_test_split,
+    cross_validate,
+    StratifiedKFold,
+    KFold,
+    TimeSeriesSplit
+)
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression, Ridge
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.preprocessing import (
     StandardScaler,
     MinMaxScaler,
     RobustScaler,
     OneHotEncoder,
     OrdinalEncoder,
-    LabelEncoder
+    LabelEncoder,
+    TargetEncoder
 )
+from imblearn.over_sampling import SMOTE
+from imblearn.pipeline import Pipeline as ImbPipeline
+
+
+CATEGORICAL_ENCODERS = ["onehot", "ordinal", "target", "frequency", "none"]
+RESAMPLING_METHODS = ["none", "smote"]
+CV_MODELS = ["auto", "logistic_regression", "random_forest", "ridge"]
+
+
+class FrequencyEncoder(BaseEstimator, TransformerMixin):
+    """Replaces each category by its relative frequency observed during fit (unseen -> 0)."""
+
+    def fit(self, X, y=None):
+        X = pd.DataFrame(X)
+        self.feature_names_in_ = np.array([str(c) for c in X.columns], dtype=object)
+        self.mappings_ = [X[c].value_counts(normalize=True).to_dict() for c in X.columns]
+        return self
+
+    def transform(self, X):
+        X = pd.DataFrame(X)
+        out = np.zeros(X.shape, dtype=float)
+        for i, col in enumerate(X.columns):
+            out[:, i] = X[col].map(self.mappings_[i]).fillna(0.0).astype(float).to_numpy()
+        return out
+
+    def get_feature_names_out(self, input_features=None):
+        names = input_features if input_features is not None else self.feature_names_in_
+        return np.array([f"{n}_freq" for n in names], dtype=object)
 
 
 class MLTaskType:
@@ -134,6 +172,145 @@ class MLPreprocessor:
 
         return leakage_warnings
 
+    @staticmethod
+    def _build_preprocessor(
+        numeric_features: List[str],
+        categorical_features: List[str],
+        numeric_scaler: str,
+        categorical_encoder: str,
+        supervised_task: Optional[str] = None,
+        random_state: int = 42
+    ) -> ColumnTransformer:
+        """Builds the (unfitted) ColumnTransformer for numeric and categorical features."""
+        if categorical_encoder not in CATEGORICAL_ENCODERS:
+            raise ValueError(f"Encodage catégoriel inconnu : {categorical_encoder}. Valeurs possibles : {CATEGORICAL_ENCODERS}")
+
+        num_transformers = [("imputer", SimpleImputer(strategy="median"))]
+        if numeric_scaler == "standard":
+            num_transformers.append(("scaler", StandardScaler()))
+        elif numeric_scaler == "minmax":
+            num_transformers.append(("scaler", MinMaxScaler()))
+        elif numeric_scaler == "robust":
+            num_transformers.append(("scaler", RobustScaler()))
+        num_pipeline = Pipeline(steps=num_transformers)
+
+        cat_transformers = [("imputer", SimpleImputer(strategy="most_frequent"))]
+        if categorical_encoder == "onehot":
+            try:
+                encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
+            except TypeError:
+                encoder = OneHotEncoder(handle_unknown="ignore", sparse=False)
+            cat_transformers.append(("encoder", encoder))
+        elif categorical_encoder == "ordinal":
+            cat_transformers.append(("encoder", OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)))
+        elif categorical_encoder == "frequency":
+            cat_transformers.append(("encoder", FrequencyEncoder()))
+        elif categorical_encoder == "target":
+            if supervised_task is None:
+                raise ValueError("L'encodage par la cible (Target Encoding) nécessite une variable cible (mode supervisé).")
+            target_type = "continuous" if supervised_task == MLTaskType.REGRESSION else "auto"
+            cat_transformers.append(("encoder", TargetEncoder(target_type=target_type, random_state=random_state)))
+        cat_pipeline = Pipeline(steps=cat_transformers)
+
+        transformers = []
+        if numeric_features:
+            transformers.append(("num", num_pipeline, numeric_features))
+        if categorical_features:
+            transformers.append(("cat", cat_pipeline, categorical_features))
+
+        if not transformers:
+            raise ValueError("Aucune variable exploitable sélectionnée pour la préparation.")
+
+        return ColumnTransformer(transformers=transformers, remainder="drop")
+
+    @staticmethod
+    def _smote_k_neighbors(y: pd.Series, n_splits: int = 1) -> int:
+        """Largest valid k_neighbors (<= 5) given the minority class size (per CV training fold)."""
+        min_count = int(pd.Series(y).value_counts().min())
+        if n_splits > 1:
+            min_count = int(min_count * (n_splits - 1) / n_splits)
+        return min(5, min_count - 1)
+
+    @staticmethod
+    def _cv_estimator(task_type: str, cv_model: str, random_state: int):
+        is_clf = task_type != MLTaskType.REGRESSION
+        if cv_model == "auto":
+            cv_model = "logistic_regression" if is_clf else "ridge"
+        if cv_model == "random_forest":
+            if is_clf:
+                return "Random Forest", RandomForestClassifier(n_estimators=200, random_state=random_state, n_jobs=-1)
+            return "Random Forest", RandomForestRegressor(n_estimators=200, random_state=random_state, n_jobs=-1)
+        if cv_model == "logistic_regression" and is_clf:
+            return "Régression Logistique", LogisticRegression(max_iter=2000)
+        if cv_model == "ridge" and not is_clf:
+            return "Ridge", Ridge()
+        raise ValueError(f"Modèle de validation croisée '{cv_model}' incompatible avec la tâche '{task_type}'.")
+
+    def _cross_validate(
+        self,
+        X_train: pd.DataFrame,
+        y_train: pd.Series,
+        preprocessor: ColumnTransformer,
+        task_type: str,
+        cv_folds: int,
+        cv_model: str,
+        resampling: str,
+        split_strategy: str,
+        random_state: int
+    ) -> Dict[str, Any]:
+        """
+        K-fold cross-validation on the TRAINING split only. Preprocessing and SMOTE are
+        refitted inside each fold, so validation folds never leak into fitting.
+        """
+        is_clf = task_type != MLTaskType.REGRESSION
+        model_name, model = self._cv_estimator(task_type, cv_model, random_state)
+
+        if split_strategy == "chronological":
+            splitter, splitter_name = TimeSeriesSplit(n_splits=cv_folds), "TimeSeriesSplit"
+        elif is_clf:
+            splitter = StratifiedKFold(n_splits=cv_folds, shuffle=True, random_state=random_state)
+            splitter_name = "StratifiedKFold"
+        else:
+            splitter = KFold(n_splits=cv_folds, shuffle=True, random_state=random_state)
+            splitter_name = "KFold"
+
+        steps = [("preprocessor", clone(preprocessor))]
+        if resampling == "smote" and is_clf:
+            k = self._smote_k_neighbors(y_train, cv_folds)
+            if k >= 1:
+                steps.append(("smote", SMOTE(k_neighbors=k, random_state=random_state)))
+        steps.append(("model", model))
+        estimator = ImbPipeline(steps=steps)
+
+        if task_type == MLTaskType.BINARY_CLASSIFICATION:
+            scoring = {"accuracy": "accuracy", "balanced_accuracy": "balanced_accuracy",
+                       "f1_macro": "f1_macro", "roc_auc": "roc_auc"}
+        elif is_clf:
+            scoring = {"accuracy": "accuracy", "balanced_accuracy": "balanced_accuracy", "f1_macro": "f1_macro"}
+        else:
+            scoring = {"r2": "r2", "rmse": "neg_root_mean_squared_error", "mae": "neg_mean_absolute_error"}
+
+        scores = cross_validate(estimator, X_train, y_train, cv=splitter, scoring=scoring, error_score="raise")
+
+        metrics = {}
+        for name in scoring:
+            vals = scores[f"test_{name}"]
+            if name in ("rmse", "mae"):
+                vals = -vals
+            metrics[name] = {
+                "mean": round(float(np.mean(vals)), 4),
+                "std": round(float(np.std(vals)), 4),
+                "folds": [round(float(v), 4) for v in vals]
+            }
+
+        return {
+            "n_folds": cv_folds,
+            "splitter": splitter_name,
+            "model": model_name,
+            "smote_in_folds": any(name == "smote" for name, _ in steps),
+            "metrics": metrics
+        }
+
     def build_supervised_pipeline(
         self,
         target_col: str,
@@ -143,7 +320,10 @@ class MLPreprocessor:
         temporal_col: Optional[str] = None,
         numeric_scaler: str = "standard",
         categorical_encoder: str = "onehot",
-        random_state: int = 42
+        random_state: int = 42,
+        resampling: str = "none",
+        cv_folds: int = 0,
+        cv_model: str = "auto"
     ) -> Dict[str, Any]:
         """
         Builds and fits Scikit-learn Pipeline on training split with zero data leakage.
@@ -155,8 +335,11 @@ class MLPreprocessor:
             split_strategy: 'stratified', 'random', or 'chronological'.
             temporal_col: Column name used if split_strategy is 'chronological'.
             numeric_scaler: 'standard', 'minmax', 'robust', or 'none'.
-            categorical_encoder: 'onehot', 'ordinal', or 'none'.
+            categorical_encoder: 'onehot', 'ordinal', 'target', 'frequency', or 'none'.
             random_state: Random seed for reproducibility.
+            resampling: 'none' or 'smote' (oversampling of the training split only).
+            cv_folds: Cross-validation folds on the training split (0 or 1 disables it).
+            cv_model: Baseline CV estimator: 'auto', 'logistic_regression', 'random_forest', 'ridge'.
             
         Returns:
             Dictionary with prepared splits (X_train_df, X_test_df, y_train, y_test),
@@ -214,43 +397,27 @@ class MLPreprocessor:
         numeric_features = X_train.select_dtypes(include=[np.number]).columns.tolist()
         categorical_features = [c for c in X_train.columns if c not in numeric_features]
 
-        # Build Numeric Pipeline
-        num_transformers = [("imputer", SimpleImputer(strategy="median"))]
-        if numeric_scaler == "standard":
-            num_transformers.append(("scaler", StandardScaler()))
-        elif numeric_scaler == "minmax":
-            num_transformers.append(("scaler", MinMaxScaler()))
-        elif numeric_scaler == "robust":
-            num_transformers.append(("scaler", RobustScaler()))
-        num_pipeline = Pipeline(steps=num_transformers)
+        if resampling not in RESAMPLING_METHODS:
+            raise ValueError(f"Méthode de rééchantillonnage inconnue : {resampling}. Valeurs possibles : {RESAMPLING_METHODS}")
 
-        # Build Categorical Pipeline
-        cat_transformers = [("imputer", SimpleImputer(strategy="most_frequent"))]
-        if categorical_encoder == "onehot":
+        preprocessor = self._build_preprocessor(
+            numeric_features, categorical_features, numeric_scaler, categorical_encoder,
+            supervised_task=task_type, random_state=random_state
+        )
+
+        # Cross-validation on the training split (test split is never used)
+        cv_results = None
+        if cv_folds and int(cv_folds) >= 2:
             try:
-                encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
-            except TypeError:
-                encoder = OneHotEncoder(handle_unknown="ignore", sparse=False)
-            cat_transformers.append(("encoder", encoder))
-        elif categorical_encoder == "ordinal":
-            encoder = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
-            cat_transformers.append(("encoder", encoder))
-        cat_pipeline = Pipeline(steps=cat_transformers)
-
-        # Combine into ColumnTransformer
-        transformers = []
-        if numeric_features:
-            transformers.append(("num", num_pipeline, numeric_features))
-        if categorical_features:
-            transformers.append(("cat", cat_pipeline, categorical_features))
-
-        if not transformers:
-            raise ValueError("Aucune variable exploitable sélectionnée pour la préparation.")
-
-        preprocessor = ColumnTransformer(transformers=transformers, remainder="drop")
+                cv_results = self._cross_validate(
+                    X_train, y_train, preprocessor, task_type, int(cv_folds), cv_model,
+                    resampling, split_strategy, random_state
+                )
+            except Exception as e:
+                cv_results = {"n_folds": int(cv_folds), "error": str(e)}
 
         # FIT STRICTLY ON TRAIN SPLIT ONLY (ZERO DATA LEAKAGE)
-        X_train_prep_arr = preprocessor.fit_transform(X_train)
+        X_train_prep_arr = preprocessor.fit_transform(X_train, y_train)
         X_test_prep_arr = preprocessor.transform(X_test)
 
         # Extract generated feature names
@@ -263,6 +430,31 @@ class MLPreprocessor:
 
         X_train_prep_df = pd.DataFrame(X_train_prep_arr, columns=clean_names, index=X_train.index)
         X_test_prep_df = pd.DataFrame(X_test_prep_arr, columns=clean_names, index=X_test.index)
+
+        # SMOTE oversampling on the prepared TRAINING split only (test split stays untouched)
+        resampling_info = {"method": resampling, "applied": False}
+        if resampling == "smote":
+            if task_type == MLTaskType.REGRESSION:
+                resampling_info["reason"] = "SMOTE ne s'applique qu'aux tâches de classification."
+            elif categorical_features and categorical_encoder == "none":
+                raise ValueError("SMOTE nécessite des variables numériques : choisissez un encodage catégoriel.")
+            else:
+                before = {str(c): int(v) for c, v in y_train.value_counts().sort_index().items()}
+                k = self._smote_k_neighbors(y_train)
+                if k < 1:
+                    resampling_info["reason"] = "Classe minoritaire trop petite pour SMOTE (au moins 2 exemples requis)."
+                else:
+                    smote = SMOTE(k_neighbors=k, random_state=random_state)
+                    X_res, y_res = smote.fit_resample(X_train_prep_df.astype(float), y_train)
+                    X_train_prep_df = pd.DataFrame(np.asarray(X_res), columns=clean_names)
+                    y_train = pd.Series(np.asarray(y_res), name=target_col)
+                    resampling_info.update({
+                        "applied": True,
+                        "k_neighbors": k,
+                        "class_counts_before": before,
+                        "class_counts_after": {str(c): int(v) for c, v in y_train.value_counts().sort_index().items()},
+                        "n_synthetic_samples": int(len(y_train) - sum(before.values()))
+                    })
 
         recommended_models = MODEL_RECOMMENDATIONS.get(task_type, [])
 
@@ -278,6 +470,11 @@ class MLPreprocessor:
             "random_state": random_state,
             "numeric_scaler": numeric_scaler,
             "categorical_encoder": categorical_encoder,
+            "resampling": resampling,
+            "resampling_info": resampling_info,
+            "cv_folds": int(cv_folds or 0),
+            "cv_model": cv_model,
+            "cv_results": cv_results,
             "pipeline": preprocessor,
             "label_encoder": label_encoder,
             "feature_names_in": feature_cols,
@@ -306,34 +503,9 @@ class MLPreprocessor:
         numeric_features = X.select_dtypes(include=[np.number]).columns.tolist()
         categorical_features = [c for c in X.columns if c not in numeric_features]
 
-        num_transformers = [("imputer", SimpleImputer(strategy="median"))]
-        if numeric_scaler == "standard":
-            num_transformers.append(("scaler", StandardScaler()))
-        elif numeric_scaler == "minmax":
-            num_transformers.append(("scaler", MinMaxScaler()))
-        elif numeric_scaler == "robust":
-            num_transformers.append(("scaler", RobustScaler()))
-        num_pipeline = Pipeline(steps=num_transformers)
-
-        cat_transformers = [("imputer", SimpleImputer(strategy="most_frequent"))]
-        if categorical_encoder == "onehot":
-            try:
-                encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
-            except TypeError:
-                encoder = OneHotEncoder(handle_unknown="ignore", sparse=False)
-            cat_transformers.append(("encoder", encoder))
-        elif categorical_encoder == "ordinal":
-            encoder = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
-            cat_transformers.append(("encoder", encoder))
-        cat_pipeline = Pipeline(steps=cat_transformers)
-
-        transformers = []
-        if numeric_features:
-            transformers.append(("num", num_pipeline, numeric_features))
-        if categorical_features:
-            transformers.append(("cat", cat_pipeline, categorical_features))
-
-        preprocessor = ColumnTransformer(transformers=transformers, remainder="drop")
+        preprocessor = self._build_preprocessor(
+            numeric_features, categorical_features, numeric_scaler, categorical_encoder
+        )
         X_prep_arr = preprocessor.fit_transform(X)
 
         try:

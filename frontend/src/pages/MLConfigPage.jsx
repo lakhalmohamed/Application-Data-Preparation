@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useData } from '../context/DataContext';
-import { Cpu, AlertTriangle } from 'lucide-react';
+import { Cpu, AlertTriangle, Scale, Repeat } from 'lucide-react';
 
 const MLConfigPage = () => {
   const { metadata, mlResults, buildSupervisedPipeline } = useData();
@@ -10,6 +10,9 @@ const MLConfigPage = () => {
   const [splitStrategy, setSplitStrategy] = useState('stratified');
   const [numericScaler, setNumericScaler] = useState('standard');
   const [categoricalEncoder, setCategoricalEncoder] = useState('onehot');
+  const [resampling, setResampling] = useState('none');
+  const [cvFolds, setCvFolds] = useState(5);
+  const [cvModel, setCvModel] = useState('auto');
 
   useEffect(() => {
     if (metadata?.columns) {
@@ -41,6 +44,9 @@ const MLConfigPage = () => {
         split_strategy: splitStrategy,
         numeric_scaler: numericScaler,
         categorical_encoder: categoricalEncoder,
+        resampling,
+        cv_folds: cvFolds,
+        cv_model: cvModel,
       });
     } catch (err) {
       console.error('Pipeline build failed:', err);
@@ -150,8 +156,61 @@ const MLConfigPage = () => {
                   >
                     <option value="onehot">One-Hot Encoding</option>
                     <option value="ordinal">Ordinal Encoding</option>
+                    <option value="target">Target Encoding (encodage par la cible)</option>
+                    <option value="frequency">Frequency Encoding (fréquence)</option>
                     <option value="none">Aucun</option>
                   </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Rééquilibrage des classes
+                  </label>
+                  <select
+                    value={resampling}
+                    onChange={(e) => setResampling(e.target.value)}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg"
+                  >
+                    <option value="none">Aucun</option>
+                    <option value="smote">SMOTE (sur-échantillonnage du train)</option>
+                  </select>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Appliqué uniquement à l'ensemble d'entraînement (classification) ; le test reste intact.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Validation croisée (plis)
+                    </label>
+                    <select
+                      value={cvFolds}
+                      onChange={(e) => setCvFolds(parseInt(e.target.value, 10))}
+                      className="w-full px-4 py-2 border border-gray-300 rounded-lg"
+                    >
+                      <option value={0}>Désactivée</option>
+                      {[3, 5, 10].map((k) => (
+                        <option key={k} value={k}>{k} plis</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Modèle de référence
+                    </label>
+                    <select
+                      value={cvModel}
+                      onChange={(e) => setCvModel(e.target.value)}
+                      disabled={cvFolds === 0}
+                      className="w-full px-4 py-2 border border-gray-300 rounded-lg disabled:bg-gray-100"
+                    >
+                      <option value="auto">Auto</option>
+                      <option value="logistic_regression">Régression Logistique</option>
+                      <option value="ridge">Ridge (régression)</option>
+                      <option value="random_forest">Random Forest</option>
+                    </select>
+                  </div>
                 </div>
               </>
             )}
@@ -191,6 +250,61 @@ const MLConfigPage = () => {
                 <div className="p-4 bg-green-50 rounded-lg">
                   <p className="font-medium text-green-900">Dimensions Test</p>
                   <p className="text-green-700">{mlResults.X_test_shape[0]} lignes × {mlResults.X_test_shape[1]} variables</p>
+                </div>
+              )}
+
+              {mlResults.resampling_info?.method === 'smote' && (
+                <div className="p-4 bg-indigo-50 rounded-lg">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Scale className="w-5 h-5 text-indigo-600" />
+                    <p className="font-medium text-indigo-900">Rééquilibrage SMOTE</p>
+                  </div>
+                  {mlResults.resampling_info.applied ? (
+                    <div className="text-sm text-indigo-700 space-y-1">
+                      <p>Avant : {Object.entries(mlResults.resampling_info.class_counts_before).map(([c, n]) => `${c}: ${n}`).join(' · ')}</p>
+                      <p>Après : {Object.entries(mlResults.resampling_info.class_counts_after).map(([c, n]) => `${c}: ${n}`).join(' · ')}</p>
+                      <p>+{mlResults.resampling_info.n_synthetic_samples} exemples synthétiques (k = {mlResults.resampling_info.k_neighbors})</p>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-indigo-700">Non appliqué : {mlResults.resampling_info.reason}</p>
+                  )}
+                </div>
+              )}
+
+              {mlResults.cv_results && (
+                <div className="p-4 bg-amber-50 rounded-lg">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Repeat className="w-5 h-5 text-amber-600" />
+                    <p className="font-medium text-amber-900">
+                      Validation croisée ({mlResults.cv_results.n_folds} plis
+                      {mlResults.cv_results.splitter ? ` · ${mlResults.cv_results.splitter} · ${mlResults.cv_results.model}` : ''})
+                    </p>
+                  </div>
+                  {mlResults.cv_results.error ? (
+                    <p className="text-sm text-red-700">Échec : {mlResults.cv_results.error}</p>
+                  ) : (
+                    <table className="w-full text-sm text-amber-900">
+                      <thead>
+                        <tr className="text-left text-xs uppercase text-amber-700">
+                          <th className="py-1">Métrique</th>
+                          <th className="py-1">Moyenne</th>
+                          <th className="py-1">Écart-type</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(mlResults.cv_results.metrics).map(([name, m]) => (
+                          <tr key={name} className="border-t border-amber-100">
+                            <td className="py-1 font-medium">{name}</td>
+                            <td className="py-1">{m.mean.toFixed(4)}</td>
+                            <td className="py-1">± {m.std.toFixed(4)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                  {mlResults.cv_results.smote_in_folds && (
+                    <p className="text-xs text-amber-700 mt-2">SMOTE ré-appliqué dans chaque pli d'entraînement (aucune fuite vers les plis de validation).</p>
+                  )}
                 </div>
               )}
 
