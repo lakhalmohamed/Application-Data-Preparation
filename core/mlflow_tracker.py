@@ -55,10 +55,15 @@ def _use_experiment(mlflow, name: str) -> None:
 
 def _log_sklearn(mlflow, model, name: str) -> None:
     import mlflow.sklearn
+    kwargs = {"serialization_format": mlflow.sklearn.SERIALIZATION_FORMAT_CLOUDPICKLE}
     if int(mlflow.__version__.split(".")[0]) >= 3:
-        mlflow.sklearn.log_model(model, name=name)
+        kwargs["name"] = name
     else:
-        mlflow.sklearn.log_model(model, artifact_path=name)
+        kwargs["artifact_path"] = name
+    try:
+        mlflow.sklearn.log_model(model, **kwargs)
+    except Exception as exc:  # the run stays valid even if the model artifact cannot be serialized
+        mlflow.set_tag("autodataprep.model_log_error", str(exc)[:500])
 
 
 def _metric_name(name: str) -> str:
