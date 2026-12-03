@@ -61,7 +61,8 @@ def rebuild_ml_results(df, ml_results: dict) -> dict:
             numeric_scaler=ml_results["numeric_scaler"],
             categorical_encoder=ml_results["categorical_encoder"],
             random_state=ml_results["random_state"],
-            resampling=ml_results.get("resampling", "none")
+            resampling=ml_results.get("resampling", "none"),
+            ordinal_orders=ml_results.get("ordinal_orders")
         )
     return preprocessor.build_unsupervised_pipeline(
         feature_cols=ml_results["feature_names_in"],

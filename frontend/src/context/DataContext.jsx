@@ -770,6 +770,39 @@ export const DataProvider = ({ children }) => {
     }
   }, [sessionId, showNotification, refreshHistoryAndMetadata]);
 
+  const rankFeatures = useCallback(async (params) => {
+    try {
+      const response = await apiClient.post('/api/ml/feature-selection', params, { params: { session_id: sessionId } });
+      return response.data;
+    } catch (err) {
+      showNotification(err.response?.data?.detail || err.message, 'error');
+      throw err;
+    }
+  }, [sessionId]);
+
+  const suggestOrdinalOrders = useCallback(async (params) => {
+    try {
+      const response = await apiClient.post('/api/ml/ordinal-suggestions', params, { params: { session_id: sessionId } });
+      return response.data;
+    } catch (err) {
+      showNotification(err.response?.data?.detail || err.message, 'error');
+      throw err;
+    }
+  }, [sessionId]);
+
+  const fetchLlmStatus = useCallback(async () => (await apiClient.get('/api/ml/llm/status')).data, []);
+  const fetchMlflowStatus = useCallback(async () => (await apiClient.get('/api/ml/mlflow/status')).data, []);
+  const fetchMlflowRuns = useCallback(async (experiment = 'AutoDataPrep') =>
+    (await apiClient.get('/api/ml/mlflow/runs', { params: { experiment } })).data, []);
+  const startMlflowUi = useCallback(async () => {
+    try {
+      return (await apiClient.post('/api/ml/mlflow/ui')).data;
+    } catch (err) {
+      showNotification(err.response?.data?.detail || err.message, 'error');
+      throw err;
+    }
+  }, []);
+
   const runLeaderboard = useCallback(async () => {
     setLoading(true);
     try {
@@ -834,6 +867,12 @@ export const DataProvider = ({ children }) => {
     applyAutoPrep,
     leaderboard,
     runLeaderboard,
+    rankFeatures,
+    suggestOrdinalOrders,
+    fetchLlmStatus,
+    fetchMlflowStatus,
+    fetchMlflowRuns,
+    startMlflowUi,
   };
 
   return (

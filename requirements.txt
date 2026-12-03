@@ -10,4 +10,5 @@ fastapi
 uvicorn[standard]
 pydantic
 python-multipart
-python-docx
+python-docxmlflow==2.17.2
+requests

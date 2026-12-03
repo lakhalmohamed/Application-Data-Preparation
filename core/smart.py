@@ -154,7 +154,8 @@ def apply_autoprep_step(cleaner, step: Dict[str, Any]) -> None:
         cleaner.harmonize_rare_categories(column=col, threshold_pct=1.0)
 
 
-def model_leaderboard(results: Dict[str, Any], random_state: int = 42, max_train_rows: int = 20000) -> Dict[str, Any]:
+def model_leaderboard(results: Dict[str, Any], random_state: int = 42, max_train_rows: int = 20000,
+                      return_model: bool = False) -> Dict[str, Any]:
     """Fit quick baseline models on the prepared train split and score them on the untouched test split."""
     from sklearn import metrics as skm
     from sklearn.dummy import DummyClassifier, DummyRegressor
@@ -241,7 +242,7 @@ def model_leaderboard(results: Dict[str, Any], random_state: int = 42, max_train
             importance = []
 
     baseline = next((r for r in ranked if r["baseline"] and not r.get("error")), None)
-    return {
+    out = {
         "task_type": task,
         "primary_metric": primary,
         "n_train": int(len(X_train)),
@@ -252,3 +253,6 @@ def model_leaderboard(results: Dict[str, Any], random_state: int = 42, max_train
         "feature_importance": importance,
         "importance_method": "Importance par permutation sur le jeu de test",
     }
+    if return_model:
+        out["best_estimator"] = fitted.get(best["model"]) if best else None
+    return out

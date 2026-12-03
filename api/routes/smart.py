@@ -98,8 +98,28 @@ async def leaderboard(session_id: str):
     from api.routes.export import rebuild_ml_results
     try:
         full = rebuild_ml_results(session_data["df"], ml_results)
-        board = model_leaderboard(full, random_state=ml_results.get("random_state", 42))
+        board = model_leaderboard(full, random_state=ml_results.get("random_state", 42), return_model=True)
+        best_estimator = board.pop("best_estimator", None)
+        if ml_results.get("track_mlflow"):
+            board["mlflow_run"] = _track_leaderboard(board, ml_results, best_estimator, session_data)
         session_data["leaderboard"] = board
         return convert_numpy_types(board)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Leaderboard error: {exc}")
+
+
+def _track_leaderboard(board, ml_results, best_estimator, session_data):
+    from core import mlflow_tracker
+    if not mlflow_tracker.available():
+        return {"error": "MLflow n'est pas installé (pip install mlflow)."}
+    params = {k: ml_results.get(k) for k in ("target_col", "task_type", "split_strategy", "test_size", "numeric_scaler",
+                                             "categorical_encoder", "resampling", "random_state", "ordinal_orders")}
+    params["n_features_in"] = len(ml_results.get("feature_names_in") or [])
+    params["primary_metric"] = board.get("primary_metric")
+    meta = session_data.get("metadata") or {}
+    try:
+        return mlflow_tracker.log_leaderboard(board, params, best_model=best_estimator,
+                                              dataset=str(meta.get("filename") or meta.get("file_name") or ""),
+                                              experiment=ml_results.get("mlflow_experiment") or "AutoDataPrep")
+    except Exception as exc:
+        return {"error": f"Échec du suivi MLflow : {exc}"}

@@ -14,13 +14,19 @@ from sklearn.model_selection import (
     cross_validate,
     StratifiedKFold,
     KFold,
+    RepeatedStratifiedKFold,
+    RepeatedKFold,
     TimeSeriesSplit
 )
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression, Ridge
-from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.ensemble import (
+    RandomForestClassifier, RandomForestRegressor, GradientBoostingClassifier, GradientBoostingRegressor
+)
+from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
+from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 from sklearn.preprocessing import (
     StandardScaler,
     MinMaxScaler,
@@ -36,7 +42,7 @@ from imblearn.pipeline import Pipeline as ImbPipeline
 
 CATEGORICAL_ENCODERS = ["onehot", "ordinal", "target", "frequency", "none"]
 RESAMPLING_METHODS = ["none", "smote"]
-CV_MODELS = ["auto", "logistic_regression", "random_forest", "ridge"]
+CV_MODELS = ["auto", "logistic_regression", "ridge", "random_forest", "gradient_boosting", "decision_tree", "knn"]
 
 
 class FrequencyEncoder(BaseEstimator, TransformerMixin):
@@ -58,6 +64,31 @@ class FrequencyEncoder(BaseEstimator, TransformerMixin):
     def get_feature_names_out(self, input_features=None):
         names = input_features if input_features is not None else self.feature_names_in_
         return np.array([f"{n}_freq" for n in names], dtype=object)
+
+
+class OrderedCategoryEncoder(BaseEstimator, TransformerMixin):
+    """Maps each category to its rank in a user/LLM-provided order (unknown -> -1)."""
+
+    def __init__(self, orders=None):
+        self.orders = orders
+
+    def fit(self, X, y=None):
+        X = pd.DataFrame(X)
+        self.feature_names_in_ = np.array([str(c) for c in X.columns], dtype=object)
+        orders = self.orders or [sorted(X[c].dropna().astype(str).unique()) for c in X.columns]
+        self.mappings_ = [{str(v): float(i) for i, v in enumerate(o)} for o in orders]
+        return self
+
+    def transform(self, X):
+        X = pd.DataFrame(X)
+        out = np.zeros(X.shape, dtype=float)
+        for i, col in enumerate(X.columns):
+            out[:, i] = X[col].astype(str).map(self.mappings_[i]).fillna(-1.0).astype(float).to_numpy()
+        return out
+
+    def get_feature_names_out(self, input_features=None):
+        names = input_features if input_features is not None else self.feature_names_in_
+        return np.array([f"{n}_rank" for n in names], dtype=object)
 
 
 class MLTaskType:
@@ -179,7 +210,8 @@ class MLPreprocessor:
         numeric_scaler: str,
         categorical_encoder: str,
         supervised_task: Optional[str] = None,
-        random_state: int = 42
+        random_state: int = 42,
+        ordinal_orders: Optional[Dict[str, List[str]]] = None
     ) -> ColumnTransformer:
         """Builds the (unfitted) ColumnTransformer for numeric and categorical features."""
         if categorical_encoder not in CATEGORICAL_ENCODERS:
@@ -212,9 +244,18 @@ class MLPreprocessor:
             cat_transformers.append(("encoder", TargetEncoder(target_type=target_type, random_state=random_state)))
         cat_pipeline = Pipeline(steps=cat_transformers)
 
+        ordinal_orders = {c: [str(v) for v in o] for c, o in (ordinal_orders or {}).items() if c in categorical_features and o}
+        ordered_cols = list(ordinal_orders)
+        categorical_features = [c for c in categorical_features if c not in ordinal_orders]
+
         transformers = []
         if numeric_features:
             transformers.append(("num", num_pipeline, numeric_features))
+        if ordered_cols:
+            transformers.append(("ord", Pipeline(steps=[
+                ("imputer", SimpleImputer(strategy="most_frequent")),
+                ("encoder", OrderedCategoryEncoder(orders=[ordinal_orders[c] for c in ordered_cols])),
+            ]), ordered_cols))
         if categorical_features:
             transformers.append(("cat", cat_pipeline, categorical_features))
 
@@ -240,6 +281,14 @@ class MLPreprocessor:
             if is_clf:
                 return "Random Forest", RandomForestClassifier(n_estimators=200, random_state=random_state, n_jobs=-1)
             return "Random Forest", RandomForestRegressor(n_estimators=200, random_state=random_state, n_jobs=-1)
+        if cv_model == "gradient_boosting":
+            cls = GradientBoostingClassifier if is_clf else GradientBoostingRegressor
+            return "Gradient Boosting", cls(n_estimators=150, max_depth=3, random_state=random_state)
+        if cv_model == "decision_tree":
+            cls = DecisionTreeClassifier if is_clf else DecisionTreeRegressor
+            return "Arbre de Décision", cls(max_depth=8, random_state=random_state)
+        if cv_model == "knn":
+            return "KNN", (KNeighborsClassifier if is_clf else KNeighborsRegressor)(n_neighbors=7)
         if cv_model == "logistic_regression" and is_clf:
             return "Régression Logistique", LogisticRegression(max_iter=2000)
         if cv_model == "ridge" and not is_clf:
@@ -256,7 +305,8 @@ class MLPreprocessor:
         cv_model: str,
         resampling: str,
         split_strategy: str,
-        random_state: int
+        random_state: int,
+        cv_repeats: int = 1
     ) -> Dict[str, Any]:
         """
         K-fold cross-validation on the TRAINING split only. Preprocessing and SMOTE are
@@ -265,8 +315,14 @@ class MLPreprocessor:
         is_clf = task_type != MLTaskType.REGRESSION
         model_name, model = self._cv_estimator(task_type, cv_model, random_state)
 
+        cv_repeats = max(1, int(cv_repeats or 1))
         if split_strategy == "chronological":
             splitter, splitter_name = TimeSeriesSplit(n_splits=cv_folds), "TimeSeriesSplit"
+            cv_repeats = 1
+        elif cv_repeats > 1:
+            cls = RepeatedStratifiedKFold if is_clf else RepeatedKFold
+            splitter = cls(n_splits=cv_folds, n_repeats=cv_repeats, random_state=random_state)
+            splitter_name = cls.__name__
         elif is_clf:
             splitter = StratifiedKFold(n_splits=cv_folds, shuffle=True, random_state=random_state)
             splitter_name = "StratifiedKFold"
@@ -305,6 +361,8 @@ class MLPreprocessor:
 
         return {
             "n_folds": cv_folds,
+            "n_repeats": cv_repeats,
+            "fit_seconds": round(float(np.sum(scores["fit_time"])), 3),
             "splitter": splitter_name,
             "model": model_name,
             "smote_in_folds": any(name == "smote" for name, _ in steps),
@@ -323,7 +381,9 @@ class MLPreprocessor:
         random_state: int = 42,
         resampling: str = "none",
         cv_folds: int = 0,
-        cv_model: str = "auto"
+        cv_model: str = "auto",
+        cv_repeats: int = 1,
+        ordinal_orders: Optional[Dict[str, List[str]]] = None
     ) -> Dict[str, Any]:
         """
         Builds and fits Scikit-learn Pipeline on training split with zero data leakage.
@@ -402,7 +462,7 @@ class MLPreprocessor:
 
         preprocessor = self._build_preprocessor(
             numeric_features, categorical_features, numeric_scaler, categorical_encoder,
-            supervised_task=task_type, random_state=random_state
+            supervised_task=task_type, random_state=random_state, ordinal_orders=ordinal_orders
         )
 
         # Cross-validation on the training split (test split is never used)
@@ -411,7 +471,7 @@ class MLPreprocessor:
             try:
                 cv_results = self._cross_validate(
                     X_train, y_train, preprocessor, task_type, int(cv_folds), cv_model,
-                    resampling, split_strategy, random_state
+                    resampling, split_strategy, random_state, cv_repeats
                 )
             except Exception as e:
                 cv_results = {"n_folds": int(cv_folds), "error": str(e)}
@@ -423,8 +483,8 @@ class MLPreprocessor:
         # Extract generated feature names
         try:
             out_features = preprocessor.get_feature_names_out()
-            # Clean prefixes like 'num__' and 'cat__'
-            clean_names = [name.replace("num__", "").replace("cat__", "") for name in out_features]
+            # Clean prefixes like 'num__', 'ord__' and 'cat__'
+            clean_names = [name.replace("num__", "").replace("ord__", "").replace("cat__", "") for name in out_features]
         except Exception:
             clean_names = [f"feat_{i}" for i in range(X_train_prep_arr.shape[1])]
 
@@ -474,6 +534,8 @@ class MLPreprocessor:
             "resampling_info": resampling_info,
             "cv_folds": int(cv_folds or 0),
             "cv_model": cv_model,
+            "cv_repeats": int(cv_repeats or 1),
+            "ordinal_orders": {c: o for c, o in (ordinal_orders or {}).items() if c in categorical_features},
             "cv_results": cv_results,
             "pipeline": preprocessor,
             "label_encoder": label_encoder,

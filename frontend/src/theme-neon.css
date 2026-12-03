@@ -329,3 +329,12 @@
 [data-theme="neon"] main .eda-table td { color: #cbd5e1; border-bottom-color: rgba(125, 211, 252, 0.07); }
 [data-theme="neon"] main .eda-table td:first-child { color: #e6f1ff; }
 [data-theme="neon"] main .eda-table tbody tr:hover { background: rgba(34, 211, 238, 0.06); }
+
+/* ML page: feature selection, ordinal advisor and MLflow badges */
+[data-theme="neon"] main .bg-indigo-100, [data-theme="neon"] main .bg-indigo-50\/40, [data-theme="neon"] main .bg-indigo-50\/60 { background-color: rgba(56, 189, 248, 0.12); }
+[data-theme="neon"] main .bg-amber-100 { background-color: rgba(250, 204, 21, 0.14); }
+[data-theme="neon"] main .bg-violet-50, [data-theme="neon"] main .bg-violet-100 { background-color: rgba(167, 139, 250, 0.14); }
+[data-theme="neon"] main .text-violet-700, [data-theme="neon"] main .text-indigo-500, [data-theme="neon"] main .text-indigo-800 { color: #c4b5fd; }
+[data-theme="neon"] main .border-indigo-200, [data-theme="neon"] main .border-indigo-300 { border-color: rgba(56, 189, 248, 0.4); }
+[data-theme="neon"] main .border-amber-200 { border-color: rgba(250, 204, 21, 0.3); }
+[data-theme="neon"] main li.bg-white { background-color: rgba(255, 255, 255, 0.04); border-color: rgba(148, 163, 184, 0.25); color: #e2e8f0; }

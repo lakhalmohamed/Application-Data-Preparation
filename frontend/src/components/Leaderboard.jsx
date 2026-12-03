@@ -7,13 +7,13 @@ import { plotTheme } from '../utils/plotTheme';
 const METRIC_LABELS = { accuracy: 'Accuracy', balanced_accuracy: 'Bal. accuracy', f1_macro: 'F1 macro', roc_auc: 'ROC AUC', r2: 'R²', rmse: 'RMSE', mae: 'MAE' };
 const MEDALS = ['#f5c542', '#c0c7d4', '#d08a4f'];
 
-const Leaderboard = () => {
+const Leaderboard = ({ onDone }) => {
   const { mlResults, leaderboard, runLeaderboard, loading } = useData();
   const [busy, setBusy] = React.useState(false);
 
   const run = async () => {
     setBusy(true);
-    try { await runLeaderboard(); } catch (err) { /* notified */ } finally { setBusy(false); }
+    try { await runLeaderboard(); onDone?.(); } catch (err) { /* notified */ } finally { setBusy(false); }
   };
 
   const board = leaderboard?.leaderboard || [];
@@ -54,6 +54,11 @@ const Leaderboard = () => {
             <div className="flex flex-wrap gap-2 mb-3 text-xs">
               <span className="px-2 py-1 rounded-md bg-gray-100 text-gray-600 font-mono">train {leaderboard.n_train} · test {leaderboard.n_test}</span>
               <span className="px-2 py-1 rounded-md bg-gray-100 text-gray-600">classement : <b>{METRIC_LABELS[primary]}</b></span>
+              {leaderboard.mlflow_run && (
+                <span className={`px-2 py-1 rounded-md font-semibold ${leaderboard.mlflow_run.error ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`}>
+                  {leaderboard.mlflow_run.error || `MLflow · ${leaderboard.mlflow_run.run_id.slice(0, 8)}`}
+                </span>
+              )}
               {leaderboard.lift_vs_baseline !== null && (
                 <span className="px-2 py-1 rounded-md bg-green-50 text-green-700 font-semibold">+{leaderboard.lift_vs_baseline} vs baseline</span>
               )}
