@@ -181,8 +181,8 @@ def start_ui() -> Dict[str, Any]:
     if not _port_open(UI_PORT):
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         _ui_process = subprocess.Popen(
-            [sys.executable, "-m", "mlflow", "ui", "--backend-store-uri", tracking_uri(),
+            [sys.executable, "-m", "mlflow", "server", "--backend-store-uri", tracking_uri(),
              "--default-artifact-root", _artifact_root(),
-             "--host", "127.0.0.1", "--port", str(UI_PORT)],
+             "--host", "127.0.0.1", "--port", str(UI_PORT), "--workers", "1"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags)
     return {**ui_status(), "starting": not _port_open(UI_PORT)}
