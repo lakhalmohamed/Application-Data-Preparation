@@ -146,7 +146,7 @@ def test_mlflow_tracking_pipeline_and_leaderboard(client):
     pipe = next(r for r in runs if r["kind"] == "pipeline")
     assert "cv_accuracy_mean" in pipe["metrics"] and pipe["params"]["cv_folds"] == "3"
     status = client.get("/api/ml/mlflow/status").json()
-    assert status["available"] and status["tracking_uri"].startswith("file:")
+    assert status["available"] and status["tracking_uri"].startswith("sqlite:")
 
 
 def test_tracking_off_by_default(client, tmp_path):

@@ -1,4 +1,4 @@
-"""Optional MLflow tracking (local file store in ./mlruns by default)."""
+"""Optional MLflow tracking (local SQLite store + artifacts in ./mlruns by default)."""
 import json
 import os
 import socket
@@ -21,17 +21,44 @@ def available() -> bool:
         return False
 
 
+def _store_dir() -> Path:
+    return Path(os.getenv("AUTODATAPREP_MLRUNS", "mlruns")).resolve()
+
+
+def _artifact_root() -> str:
+    return (_store_dir() / "artifacts").as_uri()
+
+
 def tracking_uri() -> str:
     uri = os.getenv("MLFLOW_TRACKING_URI")
     if uri:
         return uri
-    return Path(os.getenv("AUTODATAPREP_MLRUNS", "mlruns")).resolve().as_uri()
+    # SQLite works with MLflow 2.x and 3.x (3.x refuses the plain file store by default).
+    return "sqlite:///" + (_store_dir() / "mlflow.db").as_posix()
 
 
 def _mlflow():
     import mlflow
+    if not os.getenv("MLFLOW_TRACKING_URI"):
+        _store_dir().mkdir(parents=True, exist_ok=True)
     mlflow.set_tracking_uri(tracking_uri())
     return mlflow
+
+
+def _use_experiment(mlflow, name: str) -> None:
+    name = name or DEFAULT_EXPERIMENT
+    if mlflow.get_experiment_by_name(name) is None:
+        location = None if os.getenv("MLFLOW_TRACKING_URI") else f"{_artifact_root()}/{_metric_name(name)}"
+        mlflow.create_experiment(name, artifact_location=location)
+    mlflow.set_experiment(name)
+
+
+def _log_sklearn(mlflow, model, name: str) -> None:
+    import mlflow.sklearn
+    if int(mlflow.__version__.split(".")[0]) >= 3:
+        mlflow.sklearn.log_model(model, name=name)
+    else:
+        mlflow.sklearn.log_model(model, artifact_path=name)
 
 
 def _metric_name(name: str) -> str:
@@ -59,7 +86,7 @@ def _clean_params(params: Dict[str, Any]) -> Dict[str, Any]:
 def log_pipeline(results: Dict[str, Any], params: Dict[str, Any], dataset: Optional[str] = None,
                  experiment: str = DEFAULT_EXPERIMENT, log_model: bool = True) -> Dict[str, Any]:
     mlflow = _mlflow()
-    mlflow.set_experiment(experiment or DEFAULT_EXPERIMENT)
+    _use_experiment(mlflow, experiment)
     with mlflow.start_run(run_name=f"pipeline · {results.get('target_col')}") as run:
         mlflow.set_tags({"autodataprep.kind": "pipeline", "task_type": results.get("task_type"),
                          "dataset": dataset or "", "target": results.get("target_col")})
@@ -78,15 +105,14 @@ def log_pipeline(results: Dict[str, Any], params: Dict[str, Any], dataset: Optio
                            "ordinal_orders": results.get("ordinal_orders"),
                            "leakage_warnings": results.get("leakage_warnings")}, "pipeline_summary.json")
         if log_model and results.get("pipeline") is not None:
-            import mlflow.sklearn
-            mlflow.sklearn.log_model(results["pipeline"], artifact_path="preprocessor")
+            _log_sklearn(mlflow, results["pipeline"], "preprocessor")
         return {"run_id": run.info.run_id, "experiment_id": run.info.experiment_id, "experiment": experiment}
 
 
 def log_leaderboard(board: Dict[str, Any], params: Dict[str, Any], best_model=None, dataset: Optional[str] = None,
                     experiment: str = DEFAULT_EXPERIMENT) -> Dict[str, Any]:
     mlflow = _mlflow()
-    mlflow.set_experiment(experiment or DEFAULT_EXPERIMENT)
+    _use_experiment(mlflow, experiment)
     with mlflow.start_run(run_name=f"leaderboard · {board.get('best_model')}") as parent:
         mlflow.set_tags({"autodataprep.kind": "leaderboard", "task_type": board.get("task_type"),
                          "dataset": dataset or "", "best_model": board.get("best_model")})
@@ -106,8 +132,7 @@ def log_leaderboard(board: Dict[str, Any], params: Dict[str, Any], best_model=No
             mlflow.log_metric("lift_vs_baseline", float(board["lift_vs_baseline"]))
         _log_json(mlflow, board, "leaderboard.json")
         if best_model is not None:
-            import mlflow.sklearn
-            mlflow.sklearn.log_model(best_model, artifact_path="best_model")
+            _log_sklearn(mlflow, best_model, "best_model")
         return {"run_id": parent.info.run_id, "experiment_id": parent.info.experiment_id, "experiment": experiment}
 
 
@@ -152,6 +177,7 @@ def start_ui() -> Dict[str, Any]:
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         _ui_process = subprocess.Popen(
             [sys.executable, "-m", "mlflow", "ui", "--backend-store-uri", tracking_uri(),
+             "--default-artifact-root", _artifact_root(),
              "--host", "127.0.0.1", "--port", str(UI_PORT)],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags)
     return {**ui_status(), "starting": not _port_open(UI_PORT)}
