@@ -2,16 +2,284 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@layer base {
+  body {
+    @apply bg-background font-sans text-slate-800 antialiased;
+    background-image:
+      radial-gradient(60rem 40rem at 110% -10%, rgba(217, 70, 239, 0.10), transparent 60%),
+      radial-gradient(50rem 36rem at 20% -20%, rgba(99, 102, 241, 0.14), transparent 60%),
+      radial-gradient(40rem 30rem at 60% 120%, rgba(34, 211, 238, 0.10), transparent 60%);
+    background-attachment: fixed;
+  }
+
+  code, pre {
+    @apply font-mono;
+  }
+
+  ::selection {
+    background: rgba(99, 102, 241, 0.22);
+  }
+
+  /* Page titles: display font with a gradient ink */
+  main h1.text-3xl {
+    @apply font-display tracking-tight;
+    background: linear-gradient(100deg, #0b1020 10%, #4f46e5 55%, #c026d3 95%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  main h2 {
+    @apply font-display tracking-tight;
+  }
+
+  select, input[type="text"], input[type="number"], textarea {
+    @apply transition-shadow;
+  }
+
+  select:focus, input:focus, textarea:focus {
+    outline: none;
+    border-color: #818cf8 !important;
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.15);
+  }
+
+  input[type="range"] {
+    accent-color: #6366f1;
+  }
 }
 
-code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
-    monospace;
+@layer components {
+  .glass {
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(14px) saturate(1.4);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  }
+
+  .brand-gradient {
+    background-image: linear-gradient(110deg, #22d3ee, #6366f1 45%, #d946ef);
+  }
+
+  .text-brand-gradient {
+    background-image: linear-gradient(110deg, #06b6d4, #6366f1 45%, #c026d3);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .dot-grid {
+    background-image: radial-gradient(rgba(99, 102, 241, 0.18) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
 }
+
+/* Cards everywhere: soft glass surface, larger radius, gentle lift */
+main .bg-card {
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(15, 23, 42, 0.07) !important;
+  border-radius: 1.1rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px -18px rgba(30, 27, 75, 0.25);
+  transition: box-shadow .25s ease, transform .25s ease;
+}
+
+main .bg-card:hover {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 20px 44px -20px rgba(79, 70, 229, 0.35);
+}
+
+/* Primary actions: animated brand gradient with glow */
+main .bg-primary {
+  background-image: linear-gradient(110deg, #4f46e5, #7c3aed 50%, #c026d3);
+  background-size: 200% 100%;
+  box-shadow: 0 10px 24px -12px rgba(79, 70, 229, 0.7);
+  transition: background-position .5s ease, transform .15s ease, box-shadow .25s ease;
+}
+
+main .bg-primary:hover {
+  background-position: 100% 0;
+  box-shadow: 0 14px 30px -12px rgba(192, 38, 211, 0.6);
+}
+
+/* Secondary coloured actions: gradient fills with a soft glow */
+main button.bg-blue-600 { --btn-from: #3b82f6; --btn-to: #6366f1; --btn-glow: rgba(59, 130, 246, 0.6); }
+main button.bg-indigo-600 { --btn-from: #6366f1; --btn-to: #8b5cf6; --btn-glow: rgba(99, 102, 241, 0.6); }
+main button.bg-emerald-600 { --btn-from: #10b981; --btn-to: #14b8a6; --btn-glow: rgba(16, 185, 129, 0.55); }
+main button.bg-gray-700 { --btn-from: #334155; --btn-to: #1e293b; --btn-glow: rgba(15, 23, 42, 0.5); }
+
+main button.bg-blue-600,
+main button.bg-indigo-600,
+main button.bg-emerald-600,
+main button.bg-gray-700 {
+  background-image: linear-gradient(135deg, var(--btn-from), var(--btn-to));
+  box-shadow: 0 10px 22px -14px var(--btn-glow), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  transition: transform .15s ease, box-shadow .25s ease, filter .2s ease;
+}
+
+main button.bg-blue-600:hover:not(:disabled),
+main button.bg-indigo-600:hover:not(:disabled),
+main button.bg-emerald-600:hover:not(:disabled),
+main button.bg-gray-700:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+  box-shadow: 0 16px 30px -14px var(--btn-glow), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* Card header icons become gradient tiles */
+main .bg-card svg.text-primary.w-6,
+main .bg-card svg.text-primary.w-5 {
+  box-sizing: content-box;
+  padding: 8px;
+  border-radius: 12px;
+  color: #6366f1;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.14), rgba(217, 70, 239, 0.14));
+  box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.18);
+}
+
+/* Empty states ("load a dataset first") */
+main .bg-yellow-50.text-center.p-8 {
+  position: relative;
+  overflow: hidden;
+  padding: 4rem 2rem;
+  border-radius: 1.5rem;
+  border: 1.5px dashed rgba(99, 102, 241, 0.35);
+  background:
+    radial-gradient(28rem 14rem at 50% 0%, rgba(99, 102, 241, 0.12), transparent 70%),
+    rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(10px);
+}
+
+main .bg-yellow-50.text-center.p-8 > svg:first-child {
+  box-sizing: content-box;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 1.1rem;
+  margin-bottom: 1.5rem;
+  border-radius: 1.4rem;
+  color: #fff;
+  background-image: linear-gradient(135deg, #22d3ee, #6366f1 50%, #d946ef);
+  box-shadow: 0 18px 40px -14px rgba(99, 102, 241, 0.8);
+  animation: float 6s ease-in-out infinite;
+}
+
+main .bg-yellow-50.text-center.p-8 h3 {
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-size: 1.35rem;
+  letter-spacing: -0.01em;
+  color: #0f172a;
+}
+
+main .bg-yellow-50.text-center.p-8 p {
+  color: #64748b;
+  max-width: 30rem;
+  margin-inline: auto;
+}
+
+/* Segmented controls */
+main .seg-active {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 6px 16px -8px rgba(79, 70, 229, 0.45);
+  color: #4f46e5;
+}
+
+main button:active:not(:disabled) {
+  transform: translateY(1px) scale(.99);
+}
+
+main .rounded-lg {
+  border-radius: 0.85rem;
+}
+
+/* Scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(99, 102, 241, 0.35) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(99, 102, 241, 0.3);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Transformations page */
+main .recipe-card {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(10px);
+}
+main .recipe-card:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -22px rgba(79, 70, 229, 0.55); }
+main .recipe-icon { color: #6366f1; background: linear-gradient(135deg, rgba(99, 102, 241, 0.14), rgba(217, 70, 239, 0.14)); }
+main .recipe-active {
+  border-color: transparent;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.95)) padding-box,
+    linear-gradient(120deg, #22d3ee, #6366f1, #d946ef) border-box;
+  border: 1.5px solid transparent;
+  box-shadow: 0 18px 36px -22px rgba(99, 102, 241, 0.8);
+}
+main .recipe-active .recipe-icon { color: #fff; background-image: linear-gradient(135deg, #22d3ee, #6366f1 50%, #d946ef); }
+main .compat-ok { background: rgba(16, 185, 129, 0.12); color: #047857; }
+main .compat-none { background: rgba(100, 116, 139, 0.12); color: #64748b; }
+main .formula-pill { background: #0f172a; color: #e2e8f0; box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.35); }
+main .formula-fx { color: #f0abfc; font-weight: 700; }
+main .op-badge { color: #fff; background-image: linear-gradient(135deg, #6366f1, #d946ef); }
+main .chip-toggle { background: rgba(255, 255, 255, 0.7); border-color: rgba(15, 23, 42, 0.1); color: #475569; }
+main .chip-toggle:hover { border-color: rgba(99, 102, 241, 0.45); }
+main .chip-on { background: rgba(99, 102, 241, 0.1); border-color: rgba(99, 102, 241, 0.55); color: #4338ca; box-shadow: 0 6px 18px -12px rgba(99, 102, 241, 0.9); }
+main .stat-icon { color: #6366f1; background: rgba(99, 102, 241, 0.12); }
+main .stat-new .stat-icon { color: #059669; background: rgba(16, 185, 129, 0.12); }
+main .stat-date .stat-icon { color: #0891b2; background: rgba(34, 211, 238, 0.14); }
+main .stat-text .stat-icon { color: #c026d3; background: rgba(217, 70, 239, 0.12); }
+main .type-chip { border: 1px solid transparent; }
+main .type-date { background: rgba(34, 211, 238, 0.12); color: #0e7490; border-color: rgba(34, 211, 238, 0.3); }
+main .type-num { background: rgba(99, 102, 241, 0.1); color: #4338ca; border-color: rgba(99, 102, 241, 0.25); }
+main .type-text { background: rgba(217, 70, 239, 0.1); color: #a21caf; border-color: rgba(217, 70, 239, 0.25); }
+main .type-new { background: rgba(16, 185, 129, 0.12); color: #047857; border-color: rgba(16, 185, 129, 0.35); }
+main .type-dot.type-date { background: #22d3ee; }
+main .type-dot.type-num { background: #6366f1; }
+main .type-dot.type-text { background: #d946ef; }
+main .type-dot.type-new { background: #10b981; }
+main .new-col-head { color: #047857; background: rgba(16, 185, 129, 0.1); }
+main .new-col-cell { color: #065f46; background: rgba(16, 185, 129, 0.05); font-weight: 600; }
+main .lineage::before { content: ''; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 2px; background: linear-gradient(#22d3ee, #6366f1, #d946ef); opacity: .5; }
+main .lineage-dot { background: #fff; box-shadow: 0 0 0 3px #6366f1; }
+
+/* ---------- Analyse exploratoire ---------- */
+main .stat-num .stat-icon { color: #4f46e5; background: rgba(99, 102, 241, 0.12); }
+main .stat-warn .stat-icon { color: #d97706; background: rgba(245, 158, 11, 0.14); }
+main .kind-badge.kind-num, main .var-icon.kind-num { color: #4338ca; background: rgba(99, 102, 241, 0.12); }
+main .kind-badge.kind-cat, main .var-icon.kind-cat { color: #a21caf; background: rgba(217, 70, 239, 0.12); }
+main .kind-badge.kind-date, main .var-icon.kind-date { color: #0e7490; background: rgba(34, 211, 238, 0.15); }
+main .kind-badge.kind-text, main .var-icon.kind-text { color: #b45309; background: rgba(245, 158, 11, 0.14); }
+main .eda-col:hover { background: rgba(99, 102, 241, 0.06); }
+main .eda-col-active { background: rgba(99, 102, 241, 0.1); box-shadow: inset 3px 0 0 #6366f1; }
+main .meter { background: rgba(15, 23, 42, 0.07); }
+main .meter-fill { background: linear-gradient(90deg, #22d3ee, #6366f1, #d946ef); }
+main .meter-fill.meter-neg { background: linear-gradient(90deg, #f43f5e, #f59e0b); }
+main .mini-stat { background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(8px); }
+main .pair-row { background: rgba(255, 255, 255, 0.6); }
+main .pair-row:hover, main .swap-btn:hover { border-color: rgba(99, 102, 241, 0.5); transform: translateY(-1px); box-shadow: 0 10px 24px -18px rgba(79, 70, 229, 0.7); }
+main .swap-btn { color: #6366f1; background: rgba(255, 255, 255, 0.7); transition: all .2s; }
+main .lvl-pill { font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
+main .lvl-high { color: #be123c; background: rgba(244, 63, 94, 0.12); }
+main .lvl-mid { color: #b45309; background: rgba(245, 158, 11, 0.15); }
+main .lvl-low { color: #0e7490; background: rgba(34, 211, 238, 0.14); }
+main .lvl-none { color: #475569; background: rgba(100, 116, 139, 0.12); }
+main .issue-card { border-color: rgba(244, 63, 94, 0.2); background: rgba(244, 63, 94, 0.04); }
+main .reco-card { border-color: rgba(99, 102, 241, 0.22); background: rgba(99, 102, 241, 0.05); }
+main .eda-table th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #64748b; padding: 8px 10px; border-bottom: 1px solid rgba(15, 23, 42, 0.08); white-space: nowrap; }
+main .eda-table td { padding: 8px 10px; border-bottom: 1px solid rgba(15, 23, 42, 0.05); font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #334155; white-space: nowrap; }
+main .eda-table td:first-child { font-family: Inter, sans-serif; }
+main .eda-table tbody tr:hover { background: rgba(99, 102, 241, 0.06); }

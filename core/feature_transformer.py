@@ -276,6 +276,62 @@ class FeatureTransformer:
 
         return self.df.copy(), col_name
 
+    MATH_METHODS = {
+        "log1p": "log(1 + x)",
+        "sqrt": "√x",
+        "square": "x²",
+        "zscore": "(x − μ) / σ",
+        "minmax": "(x − min) / (max − min)",
+        "rank": "rang percentile",
+    }
+
+    def math_transform(
+        self,
+        column: str,
+        method: str = "log1p",
+        output_name: Optional[str] = None
+    ) -> Tuple[pd.DataFrame, str]:
+        """
+        Applies a mathematical transformation to a numeric column.
+        method: 'log1p', 'sqrt', 'square', 'zscore', 'minmax', 'rank'
+        """
+        if column not in self.df.columns:
+            raise KeyError(f"Colonne introuvable : {column}")
+        if method not in self.MATH_METHODS:
+            raise ValueError(f"Transformation inconnue : {method}")
+
+        x = pd.to_numeric(self.df[column], errors="coerce")
+        if method == "log1p":
+            if (x.dropna() < 0).any():
+                raise ValueError("log(1 + x) impose des valeurs ≥ 0.")
+            out = np.log1p(x)
+        elif method == "sqrt":
+            if (x.dropna() < 0).any():
+                raise ValueError("√x impose des valeurs ≥ 0.")
+            out = np.sqrt(x)
+        elif method == "square":
+            out = x ** 2
+        elif method == "zscore":
+            std = x.std()
+            out = (x - x.mean()) / std if std and not np.isnan(std) else x * 0.0
+        elif method == "minmax":
+            rng = x.max() - x.min()
+            out = (x - x.min()) / rng if rng and not np.isnan(rng) else x * 0.0
+        else:
+            out = x.rank(pct=True)
+
+        col_name = output_name or f"{column}_{method}"
+        self.df[col_name] = out
+
+        self.created_features.append({
+            "type": "Transformation Mathématique",
+            "source_column": column,
+            "created_columns": [col_name],
+            "justification": f"Transformation {self.MATH_METHODS[method]} de {column} (réduction d'asymétrie / mise à l'échelle)."
+        })
+
+        return self.df.copy(), col_name
+
     def get_created_features_log(self) -> List[Dict[str, Any]]:
         """Returns metadata log of all newly engineered features."""
         return self.created_features

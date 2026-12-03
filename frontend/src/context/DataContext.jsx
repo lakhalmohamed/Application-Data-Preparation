@@ -11,6 +11,13 @@ export const useData = () => {
   return context;
 };
 
+// Prefer the server-provided file name (Content-Disposition) over the client-side guess.
+const filenameFromResponse = (response) => {
+  const header = response.headers?.['content-disposition'] || '';
+  const match = header.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i);
+  return match ? decodeURIComponent(match[1] || match[2]).trim() : null;
+};
+
 const extractErrorMessage = async (err, defaultMsg) => {
   if (err.response?.data) {
     if (err.response.data instanceof Blob) {
@@ -37,6 +44,8 @@ export const DataProvider = ({ children }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [notification, setNotification] = useState(null);
+  const [quality, setQuality] = useState(null);
+  const [leaderboard, setLeaderboard] = useState(null);
 
   const showNotification = useCallback((message, type = 'success') => {
     setNotification({ message, type });
@@ -426,6 +435,63 @@ export const DataProvider = ({ children }) => {
     }
   }, [sessionId, refreshHistoryAndMetadata, showNotification]);
 
+  const TRANSFORM_ENDPOINTS = {
+    datetime: '/api/transforms/datetime',
+    interaction: '/api/transforms/numeric-interaction',
+    binning: '/api/transforms/binning',
+    text: '/api/transforms/text-features',
+    date_diff: '/api/transforms/date-diff',
+    math: '/api/transforms/math',
+  };
+
+  const applyTransform = useCallback(async (kind, params) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await apiClient.post(TRANSFORM_ENDPOINTS[kind], params, { params: { session_id: sessionId } });
+      await refreshHistoryAndMetadata();
+      showNotification(response.data.message || 'Transformation appliquée');
+      return response.data;
+    } catch (err) {
+      const errorMsg = await extractErrorMessage(err, 'Erreur de transformation');
+      setError(errorMsg);
+      showNotification(errorMsg, 'error');
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [sessionId, refreshHistoryAndMetadata, showNotification]);
+
+  const previewTransform = useCallback(async (kind, params) => {
+    const response = await apiClient.post('/api/transforms/preview', { kind, params }, { params: { session_id: sessionId } });
+    return response.data;
+  }, [sessionId]);
+
+  const fetchEdaOverview = useCallback(async () => {
+    const response = await apiClient.get('/api/analysis/overview', { params: { session_id: sessionId } });
+    return response.data;
+  }, [sessionId]);
+
+  const exploreColumn = useCallback(async (column) => {
+    const response = await apiClient.get(`/api/analysis/explore/${encodeURIComponent(column)}`, { params: { session_id: sessionId } });
+    return response.data;
+  }, [sessionId]);
+
+  const fetchCorrelationMatrix = useCallback(async (method = 'pearson') => {
+    const response = await apiClient.get('/api/analysis/correlation-matrix', { params: { session_id: sessionId, method } });
+    return response.data;
+  }, [sessionId]);
+
+  const fetchBivariate = useCallback(async (x, y) => {
+    const response = await apiClient.post('/api/analysis/bivariate', { x, y }, { params: { session_id: sessionId } });
+    return response.data;
+  }, [sessionId]);
+
+  const fetchFeaturesLog = useCallback(async () => {
+    const response = await apiClient.get('/api/transforms/log', { params: { session_id: sessionId } });
+    return response.data.features_log || [];
+  }, [sessionId]);
+
   const buildSupervisedPipeline = useCallback(async (params) => {
     setLoading(true);
     setError(null);
@@ -435,6 +501,7 @@ export const DataProvider = ({ children }) => {
       }, { params: { session_id: sessionId } });
       
       setMlResults(response.data);
+      setLeaderboard(null);
       showNotification('Pipeline ML créé avec succès');
       return response.data;
     } catch (err) {
@@ -458,14 +525,15 @@ export const DataProvider = ({ children }) => {
         responseType: 'blob'
       });
       
-      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const url = window.URL.createObjectURL(response.data);
       const link = document.createElement('a');
       link.href = url;
       link.setAttribute('download', `${filename}.${formatType === 'excel' ? 'xlsx' : 'csv'}`);
+      link.download = filenameFromResponse(response) || link.download;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
       
       showNotification('Export du dataset nettoyé réussi');
       return response.data;
@@ -490,17 +558,18 @@ export const DataProvider = ({ children }) => {
         responseType: 'blob'
       });
       
-      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const url = window.URL.createObjectURL(response.data);
       const link = document.createElement('a');
       link.href = url;
       const extension = (formatType === 'word' || formatType === 'docx') ? 'docx' : 
                        (formatType === 'excel' || formatType === 'xlsx') ? 'xlsx' : 
                        formatType === 'markdown' ? 'md' : 'html';
       link.setAttribute('download', `${filename}.${extension}`);
+      link.download = filenameFromResponse(response) || link.download;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
       
       showNotification(`Rapport ${formatType.toUpperCase()} généré et téléchargé`);
       return response.data;
@@ -509,6 +578,38 @@ export const DataProvider = ({ children }) => {
       setError(errorMsg);
       showNotification(errorMsg, 'error');
       throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [sessionId, showNotification]);
+
+  const previewHtmlReport = useCallback(async (filename = 'rapport_preparation') => {
+    // Open the tab synchronously so the browser doesn't treat it as a pop-up.
+    const win = window.open('', '_blank');
+    if (win) {
+      win.document.write('<!DOCTYPE html><title>AutoDataPrep</title><body style="margin:0;display:grid;place-items:center;height:100vh;background:#05070f;color:#9fb0cf;font:14px Inter,sans-serif">Génération du rapport…</body>');
+    }
+    setLoading(true);
+    try {
+      const response = await apiClient.post('/api/export/report', {
+        filename,
+        format_type: 'html',
+      }, {
+        params: { session_id: sessionId },
+        responseType: 'text'
+      });
+      if (!win) {
+        throw new Error("Le navigateur a bloqué l'ouverture d'un nouvel onglet. Autorisez les pop-ups pour ce site.");
+      }
+      win.document.open();
+      win.document.write(response.data);
+      win.document.close();
+      showNotification('Rapport HTML ouvert dans un nouvel onglet');
+    } catch (err) {
+      if (win) win.close();
+      const errorMsg = err.response ? await extractErrorMessage(err, 'Erreur lors de la génération du rapport') : err.message;
+      setError(errorMsg);
+      showNotification(errorMsg, 'error');
     } finally {
       setLoading(false);
     }
@@ -526,7 +627,7 @@ export const DataProvider = ({ children }) => {
         responseType: 'blob'
       });
       
-      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const url = window.URL.createObjectURL(response.data);
       const link = document.createElement('a');
       link.href = url;
       if (splitName) {
@@ -536,10 +637,11 @@ export const DataProvider = ({ children }) => {
       } else {
         link.setAttribute('download', `${prefix}_splits.zip`);
       }
+      link.download = filenameFromResponse(response) || link.download;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
       
       showNotification(splitName ? `Split ${splitName} exporté` : 'Splits ML exportés avec succès');
       return response.data;
@@ -563,14 +665,15 @@ export const DataProvider = ({ children }) => {
         responseType: 'blob'
       });
 
-      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const url = window.URL.createObjectURL(response.data);
       const link = document.createElement('a');
       link.href = url;
       link.setAttribute('download', filename);
+      link.download = filenameFromResponse(response) || link.download;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
 
       showNotification('Pipeline joblib exportée avec succès');
       return response.data;
@@ -596,19 +699,119 @@ export const DataProvider = ({ children }) => {
         responseType: 'blob'
       });
 
-      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const url = window.URL.createObjectURL(response.data);
       const link = document.createElement('a');
       link.href = url;
       link.setAttribute('download', outputScriptName);
+      link.download = filenameFromResponse(response) || link.download;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
 
       showNotification("Script d'inférence généré avec succès");
       return response.data;
     } catch (err) {
       const errorMsg = await extractErrorMessage(err, "Erreur lors de la génération du script");
+      setError(errorMsg);
+      showNotification(errorMsg, 'error');
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [sessionId, showNotification]);
+
+  const fetchQuality = useCallback(async () => {
+    try {
+      const response = await apiClient.get('/api/smart/quality', { params: { session_id: sessionId } });
+      setQuality(response.data);
+      return response.data;
+    } catch (err) {
+      setQuality(null);
+      return null;
+    }
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (metadata) fetchQuality();
+    else setQuality(null);
+  }, [metadata, cleaningHistory, fetchQuality]);
+
+  const planAutoPrep = useCallback(async (options = {}) => {
+    try {
+      const response = await apiClient.post('/api/smart/autoprep/plan', options, { params: { session_id: sessionId } });
+      return response.data;
+    } catch (err) {
+      const errorMsg = await extractErrorMessage(err, "Erreur lors de la planification de l'Auto-Prep");
+      showNotification(errorMsg, 'error');
+      throw err;
+    }
+  }, [sessionId, showNotification]);
+
+  const applyAutoPrep = useCallback(async (options = {}) => {
+    setLoading(true);
+    try {
+      const response = await apiClient.post('/api/smart/autoprep/apply', options, { params: { session_id: sessionId } });
+      const data = response.data;
+      setAnalysisResults(data.analysis_results);
+      setMlResults(null);
+      setLeaderboard(null);
+      setQuality(data.quality_after);
+      await refreshHistoryAndMetadata();
+      showNotification(`Auto-Prep : ${data.applied.length} opération(s) appliquée(s) · qualité ${data.quality_before.score} → ${data.quality_after.score}`);
+      return data;
+    } catch (err) {
+      const errorMsg = await extractErrorMessage(err, "Erreur lors de l'Auto-Prep");
+      setError(errorMsg);
+      showNotification(errorMsg, 'error');
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [sessionId, showNotification, refreshHistoryAndMetadata]);
+
+  const rankFeatures = useCallback(async (params) => {
+    try {
+      const response = await apiClient.post('/api/ml/feature-selection', params, { params: { session_id: sessionId } });
+      return response.data;
+    } catch (err) {
+      showNotification(err.response?.data?.detail || err.message, 'error');
+      throw err;
+    }
+  }, [sessionId]);
+
+  const suggestOrdinalOrders = useCallback(async (params) => {
+    try {
+      const response = await apiClient.post('/api/ml/ordinal-suggestions', params, { params: { session_id: sessionId } });
+      return response.data;
+    } catch (err) {
+      showNotification(err.response?.data?.detail || err.message, 'error');
+      throw err;
+    }
+  }, [sessionId]);
+
+  const fetchLlmStatus = useCallback(async () => (await apiClient.get('/api/ml/llm/status')).data, []);
+  const fetchMlflowStatus = useCallback(async () => (await apiClient.get('/api/ml/mlflow/status')).data, []);
+  const fetchMlflowRuns = useCallback(async (experiment = 'AutoDataPrep') =>
+    (await apiClient.get('/api/ml/mlflow/runs', { params: { experiment } })).data, []);
+  const startMlflowUi = useCallback(async () => {
+    try {
+      return (await apiClient.post('/api/ml/mlflow/ui')).data;
+    } catch (err) {
+      showNotification(err.response?.data?.detail || err.message, 'error');
+      throw err;
+    }
+  }, []);
+
+  const runLeaderboard = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await apiClient.post('/api/smart/leaderboard', null, { params: { session_id: sessionId } });
+      setLeaderboard(response.data);
+      showNotification(`Leaderboard prêt : meilleur modèle ${response.data.best_model || '—'}`);
+      return response.data;
+    } catch (err) {
+      const errorMsg = await extractErrorMessage(err, 'Erreur lors du leaderboard');
       setError(errorMsg);
       showNotification(errorMsg, 'error');
       throw err;
@@ -644,22 +847,52 @@ export const DataProvider = ({ children }) => {
     createNumericInteraction,
     binNumericColumn,
     extractTextFeatures,
+    applyTransform,
+    previewTransform,
+    fetchFeaturesLog,
+    fetchEdaOverview,
+    exploreColumn,
+    fetchCorrelationMatrix,
+    fetchBivariate,
     exportCleanedDataset,
     generateReport,
+    previewHtmlReport,
     exportMLSplits,
     exportPipeline,
     generateInferenceScript,
     buildSupervisedPipeline,
+    quality,
+    fetchQuality,
+    planAutoPrep,
+    applyAutoPrep,
+    leaderboard,
+    runLeaderboard,
+    rankFeatures,
+    suggestOrdinalOrders,
+    fetchLlmStatus,
+    fetchMlflowStatus,
+    fetchMlflowRuns,
+    startMlflowUi,
   };
 
   return (
     <DataContext.Provider value={value}>
       {children}
       {notification && (
-        <div className={`fixed top-4 right-4 px-6 py-3 rounded-lg shadow-lg z-50 transition-all ${
-          notification.type === 'success' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'
-        }`}>
-          {notification.message}
+        <div
+          role="status"
+          className={`fixed top-5 right-5 z-50 flex items-center gap-3 pl-3 pr-5 py-3 rounded-2xl shadow-2xl backdrop-blur-xl border animate-fade-up ${
+            notification.type === 'success'
+              ? 'bg-slate-900/90 text-white border-emerald-400/30'
+              : 'bg-slate-900/90 text-white border-rose-400/40'
+          }`}
+        >
+          <span className={`grid place-items-center w-7 h-7 rounded-full text-sm font-bold ${
+            notification.type === 'success' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
+          }`}>
+            {notification.type === 'success' ? '✓' : '!'}
+          </span>
+          <span className="text-sm font-medium max-w-md">{notification.message}</span>
         </div>
       )}
     </DataContext.Provider>

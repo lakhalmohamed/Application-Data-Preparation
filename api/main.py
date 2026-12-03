@@ -33,6 +33,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 
@@ -53,7 +54,7 @@ async def health_check():
 
 
 # Include routers
-from api.routes import dataset, analysis, cleaning, transforms, ml, export
+from api.routes import dataset, analysis, cleaning, transforms, ml, export, smart
 
 app.include_router(dataset.router, prefix="/api/dataset", tags=["Dataset"])
 app.include_router(analysis.router, prefix="/api/analysis", tags=["Analysis"])
@@ -61,3 +62,4 @@ app.include_router(cleaning.router, prefix="/api/cleaning", tags=["Cleaning"])
 app.include_router(transforms.router, prefix="/api/transforms", tags=["Transforms"])
 app.include_router(ml.router, prefix="/api/ml", tags=["ML"])
 app.include_router(export.router, prefix="/api/export", tags=["Export"])
+app.include_router(smart.router, prefix="/api/smart", tags=["Smart"])

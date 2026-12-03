@@ -1,6 +1,41 @@
 import React, { useState, useEffect } from 'react';
 import { useData } from '../context/DataContext';
-import { Cpu, AlertTriangle, Scale, Repeat } from 'lucide-react';
+import Plot from 'react-plotly.js';
+import Leaderboard from '../components/Leaderboard';
+import FeatureSelectionPanel from '../components/ml/FeatureSelectionPanel';
+import OrdinalAdvisor from '../components/ml/OrdinalAdvisor';
+import MLflowPanel from '../components/ml/MLflowPanel';
+import { plotTheme } from '../utils/plotTheme';
+import { Cpu, AlertTriangle, Scale, Repeat, FlaskConical, Filter, ListOrdered } from 'lucide-react';
+
+const CV_MODELS = [
+  ['auto', 'Auto'],
+  ['logistic_regression', 'Régression Logistique'],
+  ['ridge', 'Ridge (régression)'],
+  ['random_forest', 'Random Forest'],
+  ['gradient_boosting', 'Gradient Boosting'],
+  ['decision_tree', 'Arbre de Décision'],
+  ['knn', 'KNN'],
+];
+
+const CvFoldChart = ({ cv }) => {
+  const metrics = Object.entries(cv.metrics || {});
+  if (!metrics.length) return null;
+  const pt = plotTheme();
+  const n = metrics[0][1].folds.length;
+  const x = Array.from({ length: n }, (_, i) => (cv.n_repeats > 1 ? `R${Math.floor(i / cv.n_folds) + 1}·P${(i % cv.n_folds) + 1}` : `Pli ${i + 1}`));
+  return (
+    <Plot
+      data={metrics.map(([name, m], i) => ({
+        type: 'scatter', mode: 'lines+markers', name, x, y: m.folds,
+        line: { color: pt.colors[i % pt.colors.length], width: 2 }, marker: { size: 7 },
+      }))}
+      layout={pt.layout({ title: 'Score par pli', height: 280, margin: { t: 40, r: 10, b: 50, l: 45 }, legend: { orientation: 'h', y: -0.25 } })}
+      config={{ displayModeBar: false, responsive: true }}
+      style={{ width: '100%' }}
+    />
+  );
+};
 
 const MLConfigPage = () => {
   const { metadata, mlResults, buildSupervisedPipeline } = useData();
@@ -13,6 +48,14 @@ const MLConfigPage = () => {
   const [resampling, setResampling] = useState('none');
   const [cvFolds, setCvFolds] = useState(5);
   const [cvModel, setCvModel] = useState('auto');
+  const [cvRepeats, setCvRepeats] = useState(1);
+  const [selectedFeatures, setSelectedFeatures] = useState(null);
+  const [ordinalOrders, setOrdinalOrders] = useState({});
+  const [trackMlflow, setTrackMlflow] = useState(false);
+  const [mlflowExperiment, setMlflowExperiment] = useState('AutoDataPrep');
+  const [runsKey, setRunsKey] = useState(0);
+
+  useEffect(() => { setSelectedFeatures(null); setOrdinalOrders({}); }, [targetCol]);
 
   useEffect(() => {
     if (metadata?.columns) {
@@ -47,7 +90,13 @@ const MLConfigPage = () => {
         resampling,
         cv_folds: cvFolds,
         cv_model: cvModel,
+        cv_repeats: cvRepeats,
+        feature_cols: selectedFeatures,
+        ordinal_orders: Object.keys(ordinalOrders).length ? ordinalOrders : null,
+        track_mlflow: trackMlflow,
+        mlflow_experiment: mlflowExperiment,
       });
+      setRunsKey((k) => k + 1);
     } catch (err) {
       console.error('Pipeline build failed:', err);
     }
@@ -179,7 +228,7 @@ const MLConfigPage = () => {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-3 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
                       Validation croisée (plis)
@@ -205,12 +254,34 @@ const MLConfigPage = () => {
                       disabled={cvFolds === 0}
                       className="w-full px-4 py-2 border border-gray-300 rounded-lg disabled:bg-gray-100"
                     >
-                      <option value="auto">Auto</option>
-                      <option value="logistic_regression">Régression Logistique</option>
-                      <option value="ridge">Ridge (régression)</option>
-                      <option value="random_forest">Random Forest</option>
+                      {CV_MODELS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </select>
                   </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Répétitions
+                    </label>
+                    <select
+                      value={cvRepeats}
+                      onChange={(e) => setCvRepeats(parseInt(e.target.value, 10))}
+                      disabled={cvFolds === 0 || splitStrategy === 'chronological'}
+                      className="w-full px-4 py-2 border border-gray-300 rounded-lg disabled:bg-gray-100"
+                    >
+                      {[1, 2, 3, 5].map((r) => <option key={r} value={r}>{r === 1 ? 'Aucune' : `${r}× (Repeated K-Fold)`}</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span className={`px-2 py-1 rounded-md flex items-center gap-1 ${selectedFeatures ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'bg-gray-100 text-gray-500'}`}>
+                    <Filter className="w-3 h-3" />{selectedFeatures ? `${selectedFeatures.length} variables sélectionnées` : 'Toutes les variables'}
+                  </span>
+                  <span className={`px-2 py-1 rounded-md flex items-center gap-1 ${Object.keys(ordinalOrders).length ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'bg-gray-100 text-gray-500'}`}>
+                    <ListOrdered className="w-3 h-3" />{Object.keys(ordinalOrders).length} colonne(s) ordinale(s)
+                  </span>
+                  <span className={`px-2 py-1 rounded-md flex items-center gap-1 ${trackMlflow ? 'bg-green-50 text-green-700 font-semibold' : 'bg-gray-100 text-gray-500'}`}>
+                    <FlaskConical className="w-3 h-3" />MLflow {trackMlflow ? 'activé' : 'désactivé'}
+                  </span>
                 </div>
               </>
             )}
@@ -277,6 +348,7 @@ const MLConfigPage = () => {
                     <Repeat className="w-5 h-5 text-amber-600" />
                     <p className="font-medium text-amber-900">
                       Validation croisée ({mlResults.cv_results.n_folds} plis
+                      {mlResults.cv_results.n_repeats > 1 ? ` × ${mlResults.cv_results.n_repeats}` : ''}
                       {mlResults.cv_results.splitter ? ` · ${mlResults.cv_results.splitter} · ${mlResults.cv_results.model}` : ''})
                     </p>
                   </div>
@@ -302,9 +374,24 @@ const MLConfigPage = () => {
                       </tbody>
                     </table>
                   )}
+                  {!mlResults.cv_results.error && <CvFoldChart cv={mlResults.cv_results} />}
                   {mlResults.cv_results.smote_in_folds && (
                     <p className="text-xs text-amber-700 mt-2">SMOTE ré-appliqué dans chaque pli d'entraînement (aucune fuite vers les plis de validation).</p>
                   )}
+                </div>
+              )}
+
+              {mlResults.ordinal_orders && Object.keys(mlResults.ordinal_orders).length > 0 && (
+                <div className="p-4 bg-indigo-50 rounded-lg text-sm text-indigo-800">
+                  <p className="font-medium text-indigo-900 mb-1 flex items-center gap-2"><ListOrdered className="w-4 h-4" />Encodage ordinal appliqué</p>
+                  {Object.entries(mlResults.ordinal_orders).map(([c, o]) => <p key={c}><b>{c}</b> : {o.join(' < ')}</p>)}
+                </div>
+              )}
+
+              {mlResults.mlflow_run && (
+                <div className={`p-3 rounded-lg text-sm flex items-center gap-2 ${mlResults.mlflow_run.error ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-800'}`}>
+                  <FlaskConical className="w-4 h-4" />
+                  {mlResults.mlflow_run.error || <>Run MLflow enregistré · <span className="font-mono">{mlResults.mlflow_run.run_id.slice(0, 10)}</span> ({mlResults.mlflow_run.experiment})</>}
                 </div>
               )}
 
@@ -339,6 +426,26 @@ const MLConfigPage = () => {
           )}
         </div>
       </div>
+      {mode === 'supervised' && (
+        <div className="grid grid-cols-1 gap-6 mt-6">
+          <FeatureSelectionPanel
+            targetCol={targetCol}
+            testSize={testSize}
+            splitStrategy={splitStrategy}
+            selected={selectedFeatures}
+            onChange={setSelectedFeatures}
+          />
+          <OrdinalAdvisor targetCol={targetCol} orders={ordinalOrders} onChange={setOrdinalOrders} />
+        </div>
+      )}
+      <Leaderboard onDone={() => setRunsKey((k) => k + 1)} />
+      <MLflowPanel
+        enabled={trackMlflow}
+        onToggle={setTrackMlflow}
+        experiment={mlflowExperiment}
+        onExperiment={setMlflowExperiment}
+        refreshKey={runsKey}
+      />
     </div>
   );
 };

@@ -11,6 +11,35 @@ import pandas as pd
 import joblib
 
 
+def style_excel_workbook(path) -> None:
+    """Branded header, frozen first row, filters and sensible column widths for every sheet."""
+    from openpyxl import load_workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    wb = load_workbook(path)
+    header_fill = PatternFill("solid", start_color="4F46E5", end_color="4F46E5")
+    for ws in wb.worksheets:
+        if ws.max_row < 1 or ws.max_column < 1:
+            continue
+        ws.sheet_properties.tabColor = "6366F1"
+        for cell in ws[1]:
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = header_fill
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        ws.row_dimensions[1].height = 28
+        ws.freeze_panes = "A2"
+        ws.auto_filter.ref = ws.dimensions
+        sample = min(ws.max_row, 300)
+        for col_idx, col in enumerate(ws.iter_cols(min_row=1, max_row=sample), 1):
+            width = max((len(str(c.value)) for c in col if c.value is not None), default=8)
+            ws.column_dimensions[get_column_letter(col_idx)].width = min(max(width + 2, 9), 45)
+            if all(isinstance(c.value, float) for c in col[1:] if c.value is not None) and any(c.value is not None for c in col[1:]):
+                for c in col[1:]:
+                    c.number_format = "#,##0.####"
+    wb.save(path)
+
+
 class ExportManager:
     """Handles export of datasets, Scikit-learn pipelines, and code artifacts."""
 
@@ -34,6 +63,7 @@ class ExportManager:
         elif format_type.lower() in ["excel", "xlsx"]:
             path = self.output_dir / f"{filename}.xlsx"
             df.to_excel(path, index=False, engine="openpyxl")
+            style_excel_workbook(path)
         else:
             raise ValueError(f"Format non supporté : {format_type}")
 
@@ -80,6 +110,7 @@ class ExportManager:
                     X_test.to_excel(writer, sheet_name="X_test", index=False)
                     pd.DataFrame(y_train).to_excel(writer, sheet_name="y_train", index=False)
                     pd.DataFrame(y_test).to_excel(writer, sheet_name="y_test", index=False)
+                style_excel_workbook(path_excel)
                 saved_paths["excel_splits"] = str(path_excel.resolve())
 
         else:
@@ -92,6 +123,7 @@ class ExportManager:
             else:
                 path_excel = self.output_dir / f"{prefix}_prepared.xlsx"
                 X_prep.to_excel(path_excel, sheet_name="X_prepared", index=False)
+                style_excel_workbook(path_excel)
                 saved_paths["excel_prepared"] = str(path_excel.resolve())
 
         return saved_paths
